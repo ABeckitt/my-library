@@ -38,7 +38,7 @@ let sort='recent',sy=new Date().getFullYear(),sm=new Date().getMonth(),tab='Libr
 const L={want:'Want to read',reading:'Reading',read:'Read'};
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>'&#'+c.charCodeAt(0)+';');
 const iso=(d=new Date())=>d.toLocaleDateString('en-CA');
-const cover=b=>`<div class="cv">${esc(b.title)}${b.cover?`<img src="https://covers.openlibrary.org/b/id/${+b.cover}-M.jpg" alt="">`:''}</div>`;
+const cover=b=>`<div class="cv">${esc(b.title)}${b.img?.startsWith('https://')?`<img src="${esc(b.img)}" alt="">`:b.cover?`<img src="https://covers.openlibrary.org/b/id/${+b.cover}-M.jpg" alt="">`:''}</div>`;
 async function ol(params){const r=await fetch(API+params);if(!r.ok)throw 0;return (await r.json()).docs.map(d=>({id:d.key,title:d.title,author:d.author_name?.[0]||'Unknown',cover:d.cover_i,pages:d.number_of_pages_median||0,genres:(d.subject||[]).filter(s=>/^[A-Za-z ]{4,20}$/.test(s)).slice(0,3)}))}
 const tile=(b,fn)=>`<div onclick="${fn}">${cover(b)}<b>${esc(b.title)}</b><div class="muted">${esc(b.author)}</div></div>`;
 const mine=b=>tile(b,`openBook('${b.id}')`);
@@ -101,16 +101,21 @@ if(r.status===401){delete localStorage.aikey;throw new Error('That API key was r
 const t=(await r.json()).content.find(x=>x.type==='text').text.trim();await search(t)}catch(e){msg=e.message;render()}}
 async function loadDisc(){const a=[...new Set(db.books.map(b=>b.author))].slice(0,3);if(!a.length){disc=[];return setTimeout(render)}try{const r=await Promise.all(a.map(x=>ol('author='+encodeURIComponent(x))));disc=r.flat().filter(b=>!get(b.id)&&b.cover).slice(0,18)}catch(e){disc=[]}if(tab==='Discover')render()}
 function backup(){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(db)],{type:'application/json'}));a.download='library.json';a.click()}
-async function restore(f){try{const d=JSON.parse(await f.text());if(!Array.isArray(d.books)||!Array.isArray(d.days)||d.books.some(b=>!/^\/works\/OL\w+$/.test(b.id)))throw 0;db=d;save();render()}catch(e){toast('That file is not a library backup')}}
+async function restore(f){try{const d=JSON.parse(await f.text());if(!Array.isArray(d.books)||!Array.isArray(d.days)||d.books.some(b=>!/^(\/works\/OL\w+|hc\d+)$/.test(b.id)))throw 0;db=d;save();render()}catch(e){toast('That file is not a library backup')}}
 function render(){$('#m').innerHTML=views[tab]();$('#nav').innerHTML=Object.keys(views).map(n=>`<button class="${n===tab?'sel':''}" onclick="tab='${n}';disc=null;render();scrollTo(0,0)">${n}</button>`).join('')}
 const CID='fc911cf5-c492-4367-9aac-2af79d3cf9e1',BACK=location.origin+location.pathname.replace(/index\.html$/,''),HC='https://api.hardcover.app';
 const b64=a=>btoa(String.fromCharCode(...new Uint8Array(a))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
 const rand=n=>b64(crypto.getRandomValues(new Uint8Array(n)));
 async function signIn(){const state=rand(24),verifier=rand(32);sessionStorage.pkce=verifier;sessionStorage.state=state;
 const challenge=b64(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(verifier)));
-location.href='https://hardcover.app/oauth2/authorize?'+new URLSearchParams({response_type:'code',client_id:CID,redirect_uri:BACK,state,code_challenge:challenge,code_challenge_method:'S256',scope:'read:me:content'})}
+location.href='https://hardcover.app/oauth2/authorize?'+new URLSearchParams({response_type:'code',client_id:CID,redirect_uri:BACK,state,code_challenge:challenge,code_challenge_method:'S256',scope:'read:me:content read:catalog read:library'})}
 function signOut(){const t=localStorage.hc;if(t)fetch(HC+'/oauth2/revoke',{method:'POST',body:new URLSearchParams({token:t,token_type_hint:'access_token',client_id:CID})}).catch(()=>{});delete localStorage.hc;delete localStorage.hcname;account()}
-function account(){$('#acct').innerHTML=localStorage.hc?`<span class="muted">${esc(localStorage.hcname||'Signed in')}</span> <button onclick="signOut()">Sign out</button>`:'<button onclick="signIn()">Sign in with Hardcover</button>'}
+function account(){$('#acct').innerHTML=localStorage.hc?`<span class="muted">${esc(localStorage.hcname||'Signed in')}</span> <button onclick="sync()">Sync</button> <button onclick="signOut()">Sign out</button>`:'<button onclick="signIn()">Sign in with Hardcover</button>'}
+async function gql(query){const r=await fetch(HC+'/v1/graphql',{method:'POST',headers:{'content-type':'application/json',authorization:'Bearer '+localStorage.hc},body:JSON.stringify({query})}),j=await r.json().catch(()=>({}));if(r.status===401)throw new Error('Please sign out and sign in again.');if(!r.ok||j.errors||!j.data)throw new Error(j.errors?.[0]?.message||j.error_description||'Hardcover error '+r.status);return j.data}
+async function sync(){if(!localStorage.hc)return;try{const id=+(await gql('{ me { id } }')).me[0].id,rows=[];let part;
+do{part=(await gql(`{ user_books(where:{user_id:{_eq:${id}},status_id:{_in:[1,2,3]}},order_by:{date_added:desc},limit:100,offset:${rows.length}){ book_id status_id rating owned first_started_reading_date last_read_date book{ title pages image{url} contributions{author{name}} } } }`)).user_books;rows.push(...part)}while(part.length===100);
+const fresh=rows.map(u=>{const bid='hc'+u.book_id,old=get(bid)||{},b=u.book;return {...old,id:bid,title:b.title,author:b.contributions?.[0]?.author?.name||'Unknown',pages:b.pages||0,img:b.image?.url,genres:old.genres||[],status:['want','reading','read'][u.status_id-1],rating:+u.rating||0,owned:u.owned,start:u.first_started_reading_date||'',end:u.last_read_date||''}});
+db.books=[...fresh,...db.books.filter(b=>!b.id.startsWith('hc'))];save();render();toast('Loaded '+fresh.length+' books from Hardcover')}catch(e){toast('Sync failed: '+e.message)}}
 async function connect(){const p=new URLSearchParams(location.search),verifier=sessionStorage.pkce,state=sessionStorage.state;
 if(p.has('code')||p.has('error')){delete sessionStorage.pkce;delete sessionStorage.state;history.replaceState({},'',BACK);
 try{if(p.has('error'))throw new Error(p.get('error_description')||p.get('error'));if(!verifier||p.get('state')!==state||p.get('iss')!==HC)throw new Error('Please try again.');
@@ -118,6 +123,6 @@ const r=await fetch(HC+'/oauth2/token',{method:'POST',body:new URLSearchParams({
 if(!r.ok)throw new Error(t.error_description||t.error||r.status);localStorage.hc=t.access_token;
 const m=await fetch(HC+'/v1/graphql',{method:'POST',headers:{'content-type':'application/json',authorization:'Bearer '+t.access_token},body:JSON.stringify({query:'{ me { username } }'})}),me=(await m.json()).data?.me?.[0];
 if(!me)throw new Error('Signed in, but could not read your profile.');localStorage.hcname=me.username;toast('Connected to Hardcover')}catch(e){toast('Sign-in failed: '+e.message)}}
-account()}
+account();await sync()}
 render();connect();
 </script></body></html>
