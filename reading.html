@@ -32,7 +32,7 @@ nav svg{display:block;width:25px;height:25px;margin:0 auto 2px;fill:none;stroke:
 .quick{display:flex;gap:8px}.quick input{margin:0}.quick button{flex:none}
 .mini{display:flex;align-items:flex-end;gap:3px;height:36px;margin-top:8px}.mini i{flex:1;background:var(--accent);border-radius:2px;min-height:3px}
 .seg{display:flex;background:var(--fill);border-radius:9px;padding:2px;margin-bottom:14px}.seg button{flex:1;background:none;color:var(--ink);font-size:13px;padding:6px 0;border-radius:7px}.seg .sel{background:var(--card);font-weight:600}
-.shelf{display:grid;grid-template-columns:repeat(3,1fr);gap:16px 10px;margin-bottom:20px}.shelf small{display:block;font-size:12px;margin-top:4px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.shelf{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px 10px;margin-bottom:20px}.shelf small{display:block;font-size:12px;margin-top:4px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 </style></head><body>
 <div id="err" role="alert"></div><main id="m">Loading…</main><nav id="nav" hidden></nav>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
@@ -70,7 +70,7 @@ let filter='All',term='';
 function shelf(){const q=term.toLowerCase(),F={All:()=>true,Reading:s=>s==='reading',Want:s=>s==='want',Finished:s=>s==='finished',Other:s=>s==='paused'||s==='abandoned'};
 const a=works.filter(w=>F[filter](current(w).status)&&(w.title+' '+author(w)+' '+w.genres).toLowerCase().includes(q));
 return `<p class="dim">${a.length} items</p><div class="shelf">${a.map(w=>`<div onclick="show('${w.id}')">${cover(w)}<small>${esc(w.title)}</small><small class="dim">${esc(author(w))}</small></div>`).join('')}</div>`}
-const covers=()=>run(async()=>{if(busy)return;busy=true;let n=0;const miss=works.filter(w=>!ed(w).cover_url);try{for(const [i,w] of miss.entries()){$('#err').textContent='Finding covers '+(i+1)+' of '+miss.length+'…';
+const covers=()=>run(async()=>{if(busy)return;scrollTo(0,0);busy=true;let n=0;const miss=works.filter(w=>!ed(w).cover_url);try{for(const [i,w] of miss.entries()){$('#err').textContent='Finding covers '+(i+1)+' of '+miss.length+'…';
 const r=await fetch('https://openlibrary.org/search.json?limit=1&fields=cover_i&title='+encodeURIComponent(w.title)+'&author='+encodeURIComponent(author(w)));if(r.ok){const c=(await r.json()).docs[0]?.cover_i;if(c){ok(await sb.from('editions').update({cover_url:`https://covers.openlibrary.org/b/id/${c}-M.jpg`}).eq('id',ed(w).id));n++}}
 await new Promise(z=>setTimeout(z,1100))}}finally{busy=false}await load();$('#err').textContent='Added '+n+' covers.'});
 function detail(w){const r=current(w),e=ed(w),list=r?sorted(r):[],x=list.find(s=>s.id===editing),last=list.find(s=>s.end_page!=null)?.end_page||0;
@@ -119,8 +119,8 @@ return `<div class="dim">${new Date().toLocaleDateString('en-GB',{weekday:'long'
 <div class="card"><div class="dim">Last 7 days</div><div class="big">${per.reduce((a,b)=>a+b,0)}</div><div class="mini">${per.map(v=>`<i style="height:${v/max*100}%"></i>`).join('')}</div></div>
 <div class="card"><div class="dim">Listening, 7 days</div><div class="big">${Math.floor(mins/60)}h ${mins%60}m</div></div></div>
 <h2>Currently reading</h2>${now.map(card).join('')||'<p class="dim">Set a book to Reading to see it here.</p>'}`},
-Library(){return `<h1>Library</h1><input type="search" placeholder="Search" value="${esc(term)}" oninput="term=this.value;$('#shelf').innerHTML=shelf()"><div class="seg">${['All','Reading','Want','Finished','Other'].map(f=>`<button class="${f===filter?'sel':''}" onclick="filter='${f}';render()">${f}</button>`).join('')}</div><div id="shelf">${shelf()}</div>
-<button class="main" onclick="covers()">Find missing covers</button><label class="card">Import from your old Reading app<input type="file" accept=".json" onchange="importOld(this.files[0])"></label><button onclick="backup()">Export backup</button> <button onclick="sb.auth.signOut().then(()=>location.reload())">Sign out</button>`},
+Library(){return `<h1>Library</h1><button class="main" style="margin-bottom:12px" onclick="covers()">Find missing covers</button><input type="search" placeholder="Search" value="${esc(term)}" oninput="term=this.value;$('#shelf').innerHTML=shelf()"><div class="seg">${['All','Reading','Want','Finished','Other'].map(f=>`<button class="${f===filter?'sel':''}" onclick="filter='${f}';render()">${f}</button>`).join('')}</div><div id="shelf">${shelf()}</div>
+<label class="card">Import from your old Reading app<input type="file" accept=".json" onchange="importOld(this.files[0])"></label><button onclick="backup()">Export backup</button> <button onclick="sb.auth.signOut().then(()=>location.reload())">Sign out</button>`},
 Add(){return `<h1>Add a book</h1><form class="card" onsubmit="event.preventDefault();find(this.q.value)"><input name="q" placeholder="Search title, author or ISBN" required><button class="main">Search</button></form>
 ${found.map((b,i)=>`<div class="card"><h3>${esc(b.title)}</h3><p class="dim">${esc(b.author)} · ${b.pages||'?'} pages</p><button onclick="add(found[${i}])">Add</button></div>`).join('')}
 <form class="card" onsubmit="event.preventDefault();add({title:this.t.value,author:this.a.value,pages:num(this.p.value),kind:this.k.value})"><h3>Or enter it yourself</h3><input name="t" placeholder="Title" required><input name="a" placeholder="Author" required><input name="p" type="number" min="1" placeholder="Published pages"><select name="k"><option value="book">Book</option><option value="essay">Essay</option><option value="short_story">Short story</option><option value="article">Article</option></select><button class="main">Add</button></form>`}};
