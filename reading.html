@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en-GB"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Reading OS</title>
+<style>
+:root{--bg:#f6f1e7;--card:#fffdf8;--ink:#201c18;--dim:#756c61;--accent:#7d2632;color-scheme:light dark}
+@media(prefers-color-scheme:dark){:root{--bg:#121110;--card:#1d1b19;--ink:#eee8dc;--dim:#a2998c;--accent:#c4606c}}
+*{box-sizing:border-box;margin:0}
+body{background:var(--bg);color:var(--ink);font:16px -apple-system,system-ui,sans-serif;max-width:600px;margin:auto;padding:calc(env(safe-area-inset-top) + 16px) 16px 110px}
+h1,h2,h3,.big{font-family:ui-serif,'New York',Georgia,serif}h1{font-size:32px;margin:8px 0 16px}h2{margin:24px 0 10px}
+.card{background:var(--card);border-radius:16px;padding:16px;margin-bottom:12px}
+input,select,textarea,button{font:inherit;color:var(--ink);background:var(--bg);border:1px solid #8884;border-radius:10px;padding:10px}
+input,select,textarea{width:100%;margin:3px 0 10px}
+button.main{background:var(--accent);color:#fff;border:0}
+label,.dim{color:var(--dim);font-size:13px}.big{font-size:40px;color:var(--accent)}
+nav{position:fixed;bottom:0;left:0;right:0;display:flex;background:var(--card);padding-bottom:env(safe-area-inset-bottom)}
+nav button{flex:1;border:0;background:none;padding:16px}
+#err{color:var(--accent);font-weight:600}
+</style></head><body>
+<div id="err" role="alert"></div><main id="m">Loading…</main><nav id="nav" hidden></nav>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script>
+const sb=supabase.createClient('https://djsurjpmfqbwpiisamve.supabase.co','sb_publishable_2gRHEnuwsqsGGPHxoyg6nA_ppqBhVCS');
+const $=s=>document.querySelector(s),m=$('#m');
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>'&#'+c.charCodeAt(0)+';');
+const today=()=>new Date().toLocaleDateString('en-CA'),num=v=>v===''?null:+v;
+const S={want:'Want to read',reading:'Reading',finished:'Finished',paused:'On hold',abandoned:'Abandoned'};
+let works=[],tab='Today',open=null,editing=null,found=[];
+const ok=r=>{if(r.error)throw r.error;return r.data};
+const run=async f=>{$('#err').textContent='';try{await f()}catch(e){$('#err').textContent=e.message;scrollTo(0,0)}};
+async function load(){let all=[],part;do{part=ok(await sb.from('works').select('*,work_authors(authors(name)),editions(*),readings(*,sessions(*))').order('created_at',{ascending:false}).order('id').range(all.length,all.length+499));all.push(...part)}while(part.length===500);works=all.filter(w=>w.editions.length&&w.readings.length);render()}
+
+const author=w=>w.work_authors.map(a=>a.authors.name).join(', ');
+const ed=w=>w.editions[0];
+const total=e=>e.my_pages||e.published_pages;
+const current=w=>[...w.readings].sort((a,b)=>(b.status==='reading')-(a.status==='reading')||(b.started||'').localeCompare(a.started||''))[0];
+const sorted=r=>[...r.sessions].sort((a,b)=>b.read_on.localeCompare(a.read_on)||b.created_at.localeCompare(a.created_at));
+// pages past your adjusted end never count
+const counted=(s,w)=>{if(s.end_page==null)return 0;const t=total(w.editions.find(e=>e.id===s.edition_id))||Infinity;return Math.min(s.end_page,t)-Math.min(s.start_page,t)};
+const pages=from=>works.reduce((n,w)=>n+w.readings.reduce((n,r)=>n+r.sessions.filter(s=>s.read_on>=from&&s.read_on<=today()).reduce((n,s)=>n+counted(s,w),0),0),0);
+
+function card(w){const r=current(w),e=ed(w),at=r&&sorted(r).find(s=>s.end_page!=null)?.end_page||0,t=total(e);
+return `<div class="card" onclick="show('${w.id}')"><h3>${esc(w.title)}</h3><div class="dim">${esc(author(w))} · ${S[r?.status]||''}${r?.status==='reading'?` · page ${at}${t?' of '+t+' ('+Math.min(100,Math.round(at/t*100))+'%)':''}`:''}</div></div>`}
+
+function detail(w){const r=current(w),e=ed(w),list=r?sorted(r):[],x=list.find(s=>s.id===editing),last=list.find(s=>s.end_page!=null)?.end_page||0;
+return `<button onclick="open=editing=null;render()">‹ Back</button><h1>${esc(w.title)}</h1><p class="dim">${esc(author(w))}</p>
+<form class="card" onsubmit="event.preventDefault();logIt(this)"><h3>${x?'Edit session':'Log reading'}</h3>
+<label>Date<input type="date" name="d" max="${today()}" value="${x?.read_on||today()}" required></label>
+<label>Start page<input type="number" min="0" name="a" value="${x?x.start_page??'':last}"></label>
+<label>End page (leave blank for listening only)<input type="number" min="0" name="b" value="${x?.end_page??''}"></label>
+<label>Minutes<input type="number" min="1" name="t" value="${x?.minutes??''}"></label>
+<label>Note<textarea name="n">${esc(x?.note)}</textarea></label><button class="main">Save session</button></form>
+<form class="card" onsubmit="event.preventDefault();saveBook(this)"><h3>Book</h3>
+<p class="dim">Published pages: ${e.published_pages??'unknown'}</p>
+<label>My reading page count<input type="number" min="1" name="my" value="${e.my_pages??''}"></label>
+<label>Status<select name="s">${Object.entries(S).map(([k,v])=>`<option value="${k}" ${r?.status===k?'selected':''}>${v}</option>`).join('')}</select></label>
+<label>Started<input type="date" name="from" value="${r?.started||''}"></label><label>Finished<input type="date" name="to" value="${r?.finished||''}"></label>
+<label>Rating out of 5<input type="number" name="rt" min="0" max="5" step="0.25" value="${r?.rating??''}"></label>
+<button class="main">Save book</button> <button type="button" onclick="again()">Read again</button></form>
+<h2>Sessions</h2>${list.map(s=>`<div class="card">${s.read_on} · ${s.end_page!=null?counted(s,w)+' pages ('+s.start_page+'–'+s.end_page+')':'listening'}${s.minutes?' · '+s.minutes+' min':''}<p class="dim">${esc(s.note)}</p><button onclick="editing='${s.id}';render();scrollTo(0,0)">Edit</button> <button onclick="del('${s.id}')">Delete</button></div>`).join('')||'<p class="dim">None yet.</p>'}`}
+
+const views={
+Today(){const now=works.filter(w=>current(w)?.status==='reading');return `<h1>Today</h1><div class="card"><div class="big">${pages(today())}</div>pages today<p class="dim">${pages(today().slice(0,4)+'-01-01')} this year · ${pages('0000')} recorded in total</p></div><h2>Currently reading</h2>${now.map(card).join('')||'<p class="dim">Add a book, then set it to Reading.</p>'}`},
+Library(){return `<h1>Library</h1>${works.map(card).join('')||'<p class="dim">No books yet.</p>'}<button onclick="backup()">Export backup</button> <button onclick="sb.auth.signOut().then(()=>location.reload())">Sign out</button>`},
+Add(){return `<h1>Add a book</h1><form class="card" onsubmit="event.preventDefault();find(this.q.value)"><input name="q" placeholder="Search title, author or ISBN" required><button class="main">Search</button></form>
+${found.map((b,i)=>`<div class="card"><h3>${esc(b.title)}</h3><p class="dim">${esc(b.author)} · ${b.pages||'?'} pages</p><button onclick="add(found[${i}])">Add</button></div>`).join('')}
+<form class="card" onsubmit="event.preventDefault();add({title:this.t.value,author:this.a.value,pages:num(this.p.value),kind:this.k.value})"><h3>Or enter it yourself</h3><input name="t" placeholder="Title" required><input name="a" placeholder="Author" required><input name="p" type="number" min="1" placeholder="Published pages"><select name="k"><option value="book">Book</option><option value="essay">Essay</option><option value="short_story">Short story</option><option value="article">Article</option></select><button class="main">Add</button></form>`}};
+
+function render(){const w=works.find(w=>w.id===open);m.innerHTML=w?detail(w):views[tab]();$('#nav').hidden=false;$('#nav').innerHTML=Object.keys(views).map(n=>`<button onclick="tab='${n}';open=editing=null;render()">${n===tab?'<b>'+n+'</b>':n}</button>`).join('')}
+function show(id){open=id;editing=null;render();scrollTo(0,0)}
+const W=()=>works.find(w=>w.id===open);
+const find=q=>run(async()=>{const n=q.replace(/[- ]/g,'');const r=await fetch('https://openlibrary.org/search.json?limit=10&fields=title,author_name,number_of_pages_median,cover_i&q='+encodeURIComponent(/^(\d{13}|\d{9}[\dX])$/.test(n)?'isbn:'+n:q));if(!r.ok)throw new Error('Search failed');found=(await r.json()).docs.map(d=>({title:d.title,author:d.author_name?.[0]||'Unknown',pages:d.number_of_pages_median,cover:d.cover_i}));render();if(!found.length)throw new Error('No matches')});
+let busy=false;
+const add=b=>run(async()=>{if(busy)return;busy=true;try{
+const w=ok(await sb.from('works').insert({title:b.title,kind:b.kind||'book'}).select().single());
+const a=ok(await sb.from('authors').upsert({name:b.author},{onConflict:'owner,name'}).select().single());
+ok(await sb.from('work_authors').insert({work_id:w.id,author_id:a.id}));
+ok(await sb.from('editions').insert({work_id:w.id,published_pages:b.pages||null,cover_url:b.cover?`https://covers.openlibrary.org/b/id/${b.cover}-M.jpg`:null}));
+ok(await sb.from('readings').insert({work_id:w.id}));
+found=[];await load();show(w.id)}finally{busy=false}});
+const logIt=f=>run(async()=>{if(busy)return;const w=W(),r=current(w),a=num(f.a.value),b=num(f.b.value);
+if(b==null&&!f.t.value)throw new Error('Enter an end page or minutes.');if(b!=null&&(a==null||b<a))throw new Error('End page must not be before start page.');
+const row={reading_id:r.id,edition_id:ed(w).id,read_on:f.d.value,start_page:b==null?null:a,end_page:b,minutes:num(f.t.value),note:f.n.value||null};
+busy=true;try{ok(editing?await sb.from('sessions').update(row).eq('id',editing):await sb.from('sessions').insert(row));
+if(r.status==='want')ok(await sb.from('readings').update({status:'reading',started:r.started||row.read_on}).eq('id',r.id));
+editing=null;await load()}finally{busy=false}});
+const saveBook=f=>run(async()=>{const w=W(),s=f.s.value;
+ok(await sb.from('editions').update({my_pages:num(f.my.value)}).eq('id',ed(w).id));
+ok(await sb.from('readings').update({status:s,started:f.from.value||null,finished:f.to.value||(s==='finished'?today():null),rating:num(f.rt.value)}).eq('id',current(w).id));await load()});
+const again=()=>run(async()=>{if(current(W()).status==='reading')throw new Error('Finish or stop the current read first.');ok(await sb.from('readings').insert({work_id:open,status:'reading',started:today()}));await load()});
+const del=id=>{if(confirm('Delete this session?'))run(async()=>{ok(await sb.from('sessions').delete().eq('id',id));await load()})};
+function backup(){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(works,null,1)],{type:'application/json'}));a.download='reading-os-'+today()+'.json';a.click()}
+const signIn=f=>run(async()=>{ok(await sb.auth.signInWithPassword({email:f.e.value,password:f.p.value}));await load()});
+run(async()=>{if(ok(await sb.auth.getSession()).session)return load();m.innerHTML='<h1>Reading OS</h1><form class="card" onsubmit="event.preventDefault();signIn(this)"><input name="e" type="email" placeholder="Email" autocomplete="username" required><input name="p" type="password" placeholder="Password" autocomplete="current-password" required><button class="main">Sign in</button></form>'});
+</script></body></html>
