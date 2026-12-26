@@ -34,7 +34,7 @@ async function load(){let all=[],part;do{part=ok(await sb.from('works').select('
 const author=w=>w.work_authors.map(a=>a.authors.name).join(', ');
 const ed=w=>w.editions[0];
 const total=e=>e.my_pages||e.published_pages;
-const current=w=>[...w.readings].sort((a,b)=>(b.status==='reading')-(a.status==='reading')||(b.started||'').localeCompare(a.started||''))[0];
+const current=w=>[...w.readings].sort((a,b)=>(b.status==='reading')-(a.status==='reading')||(b.started||b.finished||'9').localeCompare(a.started||a.finished||'9'))[0];
 const sorted=r=>[...r.sessions].sort((a,b)=>b.read_on.localeCompare(a.read_on)||b.created_at.localeCompare(a.created_at));
 // pages past your adjusted end never count
 const counted=(s,w)=>{if(s.end_page==null)return 0;const t=total(w.editions.find(e=>e.id===s.edition_id))||Infinity;return Math.min(s.end_page,t)-Math.min(s.start_page,t)};
@@ -58,11 +58,11 @@ return `<button onclick="open=editing=null;render()">‹ Back</button><h1>${esc(
 <label>Started<input type="date" name="from" value="${r?.started||''}"></label><label>Finished<input type="date" name="to" value="${r?.finished||''}"></label>
 <label>Rating out of 5<input type="number" name="rt" min="0" max="5" step="0.25" value="${r?.rating??''}"></label>
 <button class="main">Save book</button> <button type="button" onclick="again()">Read again</button></form>
-<h2>Sessions</h2>${list.map(s=>`<div class="card">${s.read_on} · ${s.end_page!=null?counted(s,w)+' pages ('+s.start_page+'–'+s.end_page+')':'listening'}${s.minutes?' · '+s.minutes+' min':''}<p class="dim">${esc(s.note)}</p><button onclick="editing='${s.id}';render();scrollTo(0,0)">Edit</button> <button onclick="del('${s.id}')">Delete</button></div>`).join('')||'<p class="dim">None yet.</p>'}`}
+<button onclick="drop()">Delete book</button><h2>Sessions</h2>${list.map(s=>`<div class="card">${s.read_on} · ${s.end_page!=null?counted(s,w)+' pages ('+s.start_page+'–'+s.end_page+')':'listening'}${s.minutes?' · '+s.minutes+' min':''}<p class="dim">${esc(s.note)}</p><button onclick="editing='${s.id}';render();scrollTo(0,0)">Edit</button> <button onclick="del('${s.id}')">Delete</button></div>`).join('')||'<p class="dim">None yet.</p>'}`}
 
 const views={
 Today(){const now=works.filter(w=>current(w)?.status==='reading');return `<h1>Today</h1><div class="card"><div class="big">${pages(today())}</div>pages today<p class="dim">${pages(today().slice(0,4)+'-01-01')} this year · ${pages('0000')} recorded in total</p></div><h2>Currently reading</h2>${now.map(card).join('')||'<p class="dim">Add a book, then set it to Reading.</p>'}`},
-Library(){return `<h1>Library</h1>${works.map(card).join('')||'<p class="dim">No books yet.</p>'}<button onclick="backup()">Export backup</button> <button onclick="sb.auth.signOut().then(()=>location.reload())">Sign out</button>`},
+Library(){return `<h1>Library</h1>${works.map(card).join('')||'<p class="dim">No books yet.</p>'}<label class="card">Import from your old Reading app<input type="file" accept=".json" onchange="importOld(this.files[0])"></label><button onclick="backup()">Export backup</button> <button onclick="sb.auth.signOut().then(()=>location.reload())">Sign out</button>`},
 Add(){return `<h1>Add a book</h1><form class="card" onsubmit="event.preventDefault();find(this.q.value)"><input name="q" placeholder="Search title, author or ISBN" required><button class="main">Search</button></form>
 ${found.map((b,i)=>`<div class="card"><h3>${esc(b.title)}</h3><p class="dim">${esc(b.author)} · ${b.pages||'?'} pages</p><button onclick="add(found[${i}])">Add</button></div>`).join('')}
 <form class="card" onsubmit="event.preventDefault();add({title:this.t.value,author:this.a.value,pages:num(this.p.value),kind:this.k.value})"><h3>Or enter it yourself</h3><input name="t" placeholder="Title" required><input name="a" placeholder="Author" required><input name="p" type="number" min="1" placeholder="Published pages"><select name="k"><option value="book">Book</option><option value="essay">Essay</option><option value="short_story">Short story</option><option value="article">Article</option></select><button class="main">Add</button></form>`}};
@@ -90,6 +90,27 @@ ok(await sb.from('editions').update({my_pages:num(f.my.value)}).eq('id',ed(w).id
 ok(await sb.from('readings').update({status:s,started:f.from.value||null,finished:f.to.value||(s==='finished'?today():null),rating:num(f.rt.value)}).eq('id',current(w).id));await load()});
 const again=()=>run(async()=>{if(current(W()).status==='reading')throw new Error('Finish or stop the current read first.');ok(await sb.from('readings').insert({work_id:open,status:'reading',started:today()}));await load()});
 const del=id=>{if(confirm('Delete this session?'))run(async()=>{ok(await sb.from('sessions').delete().eq('id',id));await load()})};
+const importOld=f=>run(async()=>{if(!f||busy)return;const d=JSON.parse(await f.text());if(!Array.isArray(d.items)||!Array.isArray(d.sessions))throw new Error('That is not a Reading backup.');
+const old=id=>works.filter(w=>w.legacy?.id===id),again=d.items.filter(i=>old(i.id).length).length;
+if(again&&!confirm(again+' books were imported before. Replace them with this backup?'))return;
+const KIND={Book:'book',Audiobook:'book',Essay:'essay','Short story':'short_story',Poem:'poem',Article:'article'},ST={'Want to Read':'want','Currently Reading':'reading',Finished:'finished',DNF:'abandoned','On Hold':'paused'};
+busy=true;let n=0,c=0;try{for(const it of d.items){$('#err').textContent='Importing '+(n+1)+' of '+d.items.length+'… keep this page open';
+const prev=old(it.id),audio=it.cls==='Audiobook',ss=d.sessions.filter(x=>x.item===it.id).sort((a,b)=>a.date.localeCompare(b.date)||a.created-b.created),max=Math.max(0,...ss.map(x=>x.end||0));
+const w=ok(await sb.from('works').insert({title:it.title,kind:KIND[it.cls]||'other',genres:it.genre?[it.genre]:[],legacy:it}).select().single());
+try{const a=ok(await sb.from('authors').upsert({name:it.author||'Unknown'},{onConflict:'owner,name'}).select().single());
+ok(await sb.from('work_authors').insert({work_id:w.id,author_id:a.id}));
+const e=ok(await sb.from('editions').insert({work_id:w.id,format:audio?'audiobook':'physical',isbn:it.isbn||null,publisher:it.publisher||null,published_pages:!audio&&it.pages?Math.max(+it.pages,max):null,my_pages:prev[0]?.editions[0]?.my_pages||null}).select().single());
+const last=it.j||1;for(let j=1;j<=last;j++){const now=j===last,finished=(now?it.fin:it.hist?.[j-1]?.fin)||null;let started=(now&&it.start)||null;if(started&&finished&&started>finished)started=null;
+const r=ok(await sb.from('readings').insert({work_id:w.id,status:now?ST[it.status]||'want':'finished',started,finished,rating:now&&it.rating?it.rating:null,imported:true}).select().single());
+let at=0;const rows=[];for(const x of ss.filter(x=>Math.min(x.j||1,last)===j)){const diff=x.end-at,from=Math.min(at,x.end);at=x.end;
+const minutes=Math.round(audio?(diff<0?0:x.dur||diff):x.dur||0)||null;if(audio&&!minutes)continue;
+rows.push({reading_id:r.id,edition_id:e.id,read_on:x.date,start_page:audio?null:Math.round(from),end_page:audio?null:Math.round(x.end),minutes,note:x.note||null,imported:!!x.imp,created_at:new Date(x.created||x.date).toISOString()})}
+if(rows.length){ok(await sb.from('sessions').insert(rows));c+=rows.length}}
+}catch(err){await sb.from('works').delete().eq('id',w.id);throw new Error(it.title+': '+err.message)}
+for(const p of prev)ok(await sb.from('works').delete().eq('id',p.id));n++}
+}finally{busy=false;const msg=$('#err').textContent;await load();$('#err').textContent=msg}
+$('#err').textContent='Imported '+n+' books and '+c+' sessions.'});
+const drop=()=>{if(confirm('Delete this book and all its sessions?'))run(async()=>{ok(await sb.from('works').delete().eq('id',open));open=null;await load()})};
 function backup(){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(works,null,1)],{type:'application/json'}));a.download='reading-os-'+today()+'.json';a.click()}
 const signIn=f=>run(async()=>{ok(await sb.auth.signInWithPassword({email:f.e.value,password:f.p.value}));await load()});
 run(async()=>{if(ok(await sb.auth.getSession()).session)return load();m.innerHTML='<h1>Reading OS</h1><form class="card" onsubmit="event.preventDefault();signIn(this)"><input name="e" type="email" placeholder="Email" autocomplete="username" required><input name="p" type="password" placeholder="Password" autocomplete="current-password" required><button class="main">Sign in</button></form>'});
