@@ -2,20 +2,26 @@
 <html lang="en-GB"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<title>Reading OS</title>
+<title>Reading OS</title><meta name="apple-mobile-web-app-title" content="Reading">
 <style>
-:root{--bg:#f6f1e7;--card:#fffdf8;--ink:#201c18;--dim:#756c61;--accent:#7d2632;color-scheme:light dark}
-@media(prefers-color-scheme:dark){:root{--bg:#121110;--card:#1d1b19;--ink:#eee8dc;--dim:#a2998c;--accent:#c4606c}}
-*{box-sizing:border-box;margin:0}
-body{background:var(--bg);color:var(--ink);font:16px -apple-system,system-ui,sans-serif;max-width:600px;margin:auto;padding:calc(env(safe-area-inset-top) + 16px) 16px 110px}
-h1,h2,h3,.big{font-family:ui-serif,'New York',Georgia,serif}h1{font-size:32px;margin:8px 0 16px}h2{margin:24px 0 10px}
-.card{background:var(--card);border-radius:16px;padding:16px;margin-bottom:12px}
-input,select,textarea,button{font:inherit;color:var(--ink);background:var(--bg);border:1px solid #8884;border-radius:10px;padding:10px}
-input,select,textarea{width:100%;margin:3px 0 10px}
-button.main{background:var(--accent);color:#fff;border:0}
-label,.dim{color:var(--dim);font-size:13px}.big{font-size:40px;color:var(--accent)}
-nav{position:fixed;bottom:0;left:0;right:0;display:flex;background:var(--card);padding-bottom:env(safe-area-inset-bottom)}
-nav button{flex:1;border:0;background:none;padding:16px}
+:root{--bg:#f2f2f7;--card:#fff;--ink:#000;--dim:#8a8a8e;--line:#3c3c4330;--fill:#7676801f;--accent:#9b2d3c;color-scheme:light dark}
+@media(prefers-color-scheme:dark){:root{--bg:#000;--card:#1c1c1e;--ink:#fff;--dim:#98989f;--line:#54545899;--fill:#7676803d;--accent:#ff6b7d}}
+*{box-sizing:border-box;margin:0;-webkit-tap-highlight-color:transparent}
+body{background:var(--bg);color:var(--ink);font:17px/1.35 -apple-system,system-ui,sans-serif;max-width:600px;margin:auto;padding:calc(env(safe-area-inset-top) + 12px) 16px calc(env(safe-area-inset-bottom) + 90px)}
+h1{font-size:34px;letter-spacing:-.02em;margin:8px 0 12px}h2{font-size:22px;margin:24px 0 8px}h3{font-size:17px;margin-bottom:2px}
+.card{display:block;background:var(--card);border-radius:12px;padding:14px 16px;margin-bottom:10px}
+input,select,textarea,button{font:inherit;color:var(--ink);background:var(--fill);border:0;border-radius:10px;padding:9px 12px}
+button{color:var(--accent)}button:active,div.card[onclick]:active{opacity:.5}
+input,select,textarea{display:block;width:100%;min-width:0;margin:4px 0 10px}
+button.main{display:block;width:100%;background:var(--accent);color:#fff;font-weight:600;padding:13px}
+label,.dim{color:var(--dim);font-size:13px}.big{font-size:34px;font-weight:700}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:10px}.grid .card{margin:0}
+.bars{display:flex;align-items:flex-end;gap:4px;height:110px}.bars div{flex:1;text-align:center;font-size:10px;color:var(--dim)}.bars i{display:block;background:var(--accent);border-radius:3px;margin-bottom:3px}
+.cal{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;text-align:center;font-size:12px}.cal span{padding:8px 0;border-radius:8px}.cal .on{background:var(--accent);color:#fff}
+.head{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}
+nav{position:fixed;bottom:0;left:0;right:0;display:flex;background:color-mix(in srgb,var(--card) 82%,transparent);-webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px);border-top:.5px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
+nav[hidden]{display:none}nav button{flex:1;background:none;color:var(--dim);font-size:10px;padding:7px 0 4px}nav .sel{color:var(--accent)}
+nav svg{display:block;width:25px;height:25px;margin:0 auto 2px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 #err{color:var(--accent);font-weight:600}
 </style></head><body>
 <div id="err" role="alert"></div><main id="m">Loading…</main><nav id="nav" hidden></nav>
@@ -60,14 +66,30 @@ return `<button onclick="open=editing=null;render()">‹ Back</button><h1>${esc(
 <button class="main">Save book</button> <button type="button" onclick="again()">Read again</button></form>
 <button onclick="drop()">Delete book</button><h2>Sessions</h2>${list.map(s=>`<div class="card">${s.read_on} · ${s.end_page!=null?counted(s,w)+' pages ('+s.start_page+'–'+s.end_page+')':'listening'}${s.minutes?' · '+s.minutes+' min':''}<p class="dim">${esc(s.note)}</p><button onclick="editing='${s.id}';render();scrollTo(0,0)">Edit</button> <button onclick="del('${s.id}')">Delete</button></div>`).join('')||'<p class="dim">None yet.</p>'}`}
 
-const views={
+let period=today().slice(0,4),cal=today().slice(0,7);
+function stats(){const all=works.flatMap(w=>w.readings.flatMap(r=>r.sessions.filter(x=>x.read_on<=today()).map(x=>({...x,n:counted(x,w)})))),inP=d=>d&&(period==='all'||d.startsWith(period)),ss=all.filter(x=>inP(x.read_on));
+const fin=works.flatMap(w=>w.kind==='book'?w.readings.filter(r=>r.status==='finished'&&inP(r.finished)).map(r=>({w,d:r.finished})):[]),books=a=>new Set(a.map(f=>(f.w.title+'|'+author(f.w)).toLowerCase())).size;
+const sum=a=>a.reduce((n,x)=>n+x.n,0),pg=sum(ss),mins=ss.filter(x=>x.end_page==null).reduce((n,x)=>n+x.minutes,0),days=new Set(ss.filter(x=>x.n>0).map(x=>x.read_on));
+const live=[...new Set(all.filter(x=>!x.imported).map(x=>x.read_on))].sort(),at=d=>Date.parse(d)/864e5;let run=0,best=0,prev=-9;for(const d of live){run=at(d)-prev===1?run+1:1;prev=at(d);best=Math.max(best,run)}const streak=at(today())-prev<=1?run:0;
+const years=[...new Set([today().slice(0,4),...all.map(x=>x.read_on.slice(0,4)),...works.flatMap(w=>w.readings.filter(r=>r.finished).map(r=>r.finished.slice(0,4)))])].sort().reverse();
+const tile=(l,v)=>`<div class="card"><div class="dim">${l}</div><div class="big">${v.toLocaleString()}</div></div>`;
+const bars=(title,a)=>{const max=Math.max(1,...a);return `<h2>${title}</h2><div class="card bars">${a.map((v,i)=>`<div>${v||''}<i style="height:${v/max*70}px"></i>${'JFMAMJJASOND'[i]}</div>`).join('')}</div>`};
+const mm=i=>period+'-'+String(i+1).padStart(2,'0'),months=period==='all'?'':bars('Pages by month',[...Array(12)].map((_,i)=>sum(ss.filter(x=>x.read_on.startsWith(mm(i))))))+bars('Books by month',[...Array(12)].map((_,i)=>books(fin.filter(f=>f.d.startsWith(mm(i))))));
+const [y,mo]=cal.split('-').map(Number),gap=(new Date(y,mo-1,1).getDay()+6)%7,len=new Date(y,mo,0).getDate(),read=new Set(all.map(x=>x.read_on));
+return `<h1>Statistics</h1><select onchange="period=this.value;if(period!=='all')cal=period+cal.slice(4);render()">${years.map(v=>`<option ${v===period?'selected':''}>${v}</option>`).join('')}<option value="all" ${period==='all'?'selected':''}>All time</option></select>
+<div class="grid">${tile('Books finished',books(fin))}${tile('Pages',pg)}${tile('Days read',days.size)}${tile('Pages per reading day',days.size?Math.round(pg/days.size):0)}${tile('Current streak',streak)}${tile('Longest streak ever',best)}</div>
+<div class="card"><div class="dim">Listening</div><div class="big">${Math.floor(mins/60)}h ${mins%60}m</div></div>${months}
+<h2>Calendar</h2><div class="card"><div class="head"><button onclick="move(-1)">‹</button><b>${new Date(y,mo-1).toLocaleString('en-GB',{month:'long',year:'numeric'})}</b><button onclick="move(1)">›</button></div><div class="cal">${[...'MTWTFSS'].map(d=>`<span class="dim">${d}</span>`).join('')}${'<span></span>'.repeat(gap)}${[...Array(len)].map((_,i)=>`<span class="${read.has(cal+'-'+String(i+1).padStart(2,'0'))?'on':''}">${i+1}</span>`).join('')}</div></div>`}
+function move(n){const [y,mo]=cal.split('-').map(Number);cal=new Date(y,mo-1+n,15).toLocaleDateString('en-CA').slice(0,7);render()}
+const ICON={Today:'<path d="M3 11l9-8 9 8v10h-6v-6H9v6H3z"/>',Library:'<path d="M4 4v16M9 4v16M14 5l5 15"/>',Stats:'<path d="M5 20v-8M12 20V4M19 20v-6"/>',Add:'<circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/>'};
+const views={Stats:stats,
 Today(){const now=works.filter(w=>current(w)?.status==='reading');return `<h1>Today</h1><div class="card"><div class="big">${pages(today())}</div>pages today<p class="dim">${pages(today().slice(0,4)+'-01-01')} this year · ${pages('0000')} recorded in total</p></div><h2>Currently reading</h2>${now.map(card).join('')||'<p class="dim">Add a book, then set it to Reading.</p>'}`},
 Library(){return `<h1>Library</h1>${works.map(card).join('')||'<p class="dim">No books yet.</p>'}<label class="card">Import from your old Reading app<input type="file" accept=".json" onchange="importOld(this.files[0])"></label><button onclick="backup()">Export backup</button> <button onclick="sb.auth.signOut().then(()=>location.reload())">Sign out</button>`},
 Add(){return `<h1>Add a book</h1><form class="card" onsubmit="event.preventDefault();find(this.q.value)"><input name="q" placeholder="Search title, author or ISBN" required><button class="main">Search</button></form>
 ${found.map((b,i)=>`<div class="card"><h3>${esc(b.title)}</h3><p class="dim">${esc(b.author)} · ${b.pages||'?'} pages</p><button onclick="add(found[${i}])">Add</button></div>`).join('')}
 <form class="card" onsubmit="event.preventDefault();add({title:this.t.value,author:this.a.value,pages:num(this.p.value),kind:this.k.value})"><h3>Or enter it yourself</h3><input name="t" placeholder="Title" required><input name="a" placeholder="Author" required><input name="p" type="number" min="1" placeholder="Published pages"><select name="k"><option value="book">Book</option><option value="essay">Essay</option><option value="short_story">Short story</option><option value="article">Article</option></select><button class="main">Add</button></form>`}};
 
-function render(){const w=works.find(w=>w.id===open);m.innerHTML=w?detail(w):views[tab]();$('#nav').hidden=false;$('#nav').innerHTML=Object.keys(views).map(n=>`<button onclick="tab='${n}';open=editing=null;render()">${n===tab?'<b>'+n+'</b>':n}</button>`).join('')}
+function render(){const w=works.find(w=>w.id===open);m.innerHTML=w?detail(w):views[tab]();$('#nav').hidden=false;$('#nav').innerHTML=['Today','Library','Stats','Add'].map(n=>`<button class="${n===tab?'sel':''}" onclick="tab='${n}';open=editing=null;render();scrollTo(0,0)"><svg viewBox="0 0 24 24">${ICON[n]}</svg>${n}</button>`).join('')}
 function show(id){open=id;editing=null;render();scrollTo(0,0)}
 const W=()=>works.find(w=>w.id===open);
 const find=q=>run(async()=>{const n=q.replace(/[- ]/g,'');const r=await fetch('https://openlibrary.org/search.json?limit=10&fields=title,author_name,number_of_pages_median,cover_i&q='+encodeURIComponent(/^(\d{13}|\d{9}[\dX])$/.test(n)?'isbn:'+n:q));if(!r.ok)throw new Error('Search failed');found=(await r.json()).docs.map(d=>({title:d.title,author:d.author_name?.[0]||'Unknown',pages:d.number_of_pages_median,cover:d.cover_i}));render();if(!found.length)throw new Error('No matches')});
