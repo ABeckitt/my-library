@@ -67,8 +67,10 @@ body{font-size:15px}h1{font-size:28px}h2{font-size:17px;margin:22px 0 8px}h3,.he
 .cal span{padding:5px 0}
 dialog{margin:auto auto 0;width:100%;max-width:600px;max-height:75vh;border:0;border-radius:24px 24px 0 0;background:var(--card);color:var(--ink);padding:16px 16px calc(env(safe-area-inset-bottom) + 20px)}dialog::backdrop{background:#0009}
 .line{padding:8px 0;border-bottom:.5px solid var(--line)}.line.head{margin:0}.row.line>.cv{width:36px;font-size:6px}
+.medals{display:grid;grid-template-columns:1fr 1fr;gap:18px 10px;text-align:center;margin:16px 0}.disc{width:84px;height:84px;margin:0 auto 8px;border-radius:50%;display:grid;place-items:center;font-size:38px;background:radial-gradient(circle at 35% 30%,#fff3c4,#d99a2b 60%,#7a4e0c);box-shadow:0 0 0 3px #f3cf7a55,0 10px 24px #0007}
+@keyframes unlock{from{opacity:0;transform:scale(.3) rotate(-25deg)}70%{transform:scale(1.08)}}@media(prefers-reduced-motion:no-preference){#prize .medal{animation:unlock .7s ease both}}
 </style></head><body>
-<div id="err" role="alert"></div><main id="m">Loading…</main><nav id="nav" hidden></nav><dialog id="sheet"></dialog>
+<div id="err" role="alert"></div><main id="m">Loading…</main><nav id="nav" hidden></nav><dialog id="sheet"></dialog><dialog id="prize"></dialog>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script>
 const sb=supabase.createClient('https://djsurjpmfqbwpiisamve.supabase.co','sb_publishable_2gRHEnuwsqsGGPHxoyg6nA_ppqBhVCS');
@@ -80,7 +82,12 @@ let works=[],tab='Today',bookId=null,editing=null,found=[];
 const ok=r=>{if(r.error)throw r.error;return r.data};
 const run=async f=>{$('#err').textContent='';try{await f()}catch(e){$('#err').textContent=e.message;scrollTo(0,0)}};
 async function load(){let all=[],part;do{part=ok(await sb.from('works').select('*,work_authors(authors(name)),editions(*),readings(*,sessions(*))').order('created_at',{ascending:false}).order('id').range(all.length,all.length+499));all.push(...part)}while(part.length===500);works=all.filter(w=>w.editions.length&&w.readings.length);
-const n=await sb.from('notes').select('*').order('written_on',{ascending:false}).order('created_at',{ascending:false});notes=n.data||[];const gl=await sb.from('goals').select('*');goals=Object.fromEntries((gl.data||[]).map(x=>[x.key,x.target]));noteError=n.error?'Journal not ready: run reading-os-journal.sql in Supabase.':'';render()}
+const n=await sb.from('notes').select('*').order('written_on',{ascending:false}).order('created_at',{ascending:false});notes=n.data||[];const gl=await sb.from('goals').select('*');goals=Object.fromEntries((gl.data||[]).map(x=>[x.key,x.target]));noteError=n.error?'Journal not ready: run reading-os-journal.sql in Supabase.':'';render();await awards()}
+let medals=[];
+const medal=(m,i=0)=>`<div class="medal" style="animation-delay:${i*.35}s"><div class="disc">${esc(m.art)}</div><b>${esc(m.name)}</b><div class="dim">${esc(m.description)}<br>${m.earned_on.split('-').reverse().join('/')}</div></div>`;
+async function awards(){const won=await sb.rpc('award_medals'),all=await sb.from('medals_earned').select('*').order('earned_on',{ascending:false});if(all.error)return;medals=all.data||[];if(tab==='Stats'&&!bookId)render();
+if(won.data?.length){const d=document.getElementById('prize');d.innerHTML=`<h3 style="text-align:center">${won.data.length>1?won.data.length+' medals unlocked':'Medal unlocked'}</h3><div class="medals">${won.data.map(medal).join('')}</div><button class="main" onclick="this.closest('dialog').close()">Keep reading</button>`;if(!d.open)d.showModal();d.scrollTop=0}}
+function cabinet(){const d=document.getElementById('sheet');d.innerHTML=`<div class="head"><h3>Medal cabinet</h3><button onclick="this.closest('dialog').close()">Done</button></div><div class="medals">${medals.map(m=>medal(m)).join('')||'<p class="dim">Nothing yet. Keep reading.</p>'}</div>`;d.showModal()}
 let notes=[],noteError='',nq='',nk='all',nid=null,nbook='';
 const K={diary:'Diary',note:'Note',quote:'Quote',prediction:'Prediction',review:'Review'};
 const bookName=n=>works.find(w=>w.id===n.work_id)?.title||n.book||'';
@@ -140,7 +147,7 @@ function detail(w){const r=current(w),e=ed(w),list=sorted(r),x=list.find(q=>q.id
 const days=new Set(list.filter(q=>q.end_page!=null&&!q.imported).map(q=>q.read_on)),done=list.filter(q=>!q.imported).reduce((n,q)=>n+counted(q,w),0),pace=days.size?Math.round(done/days.size):0,pc=t?Math.min(100,Math.round(at/t*100)):0;
 const fmt=(d,o)=>new Date(d+'T12:00').toLocaleDateString('en-GB',o),months={};list.forEach(q=>(months[q.read_on.slice(0,7)]??=[]).push(q));
 const past=w.readings.filter(q=>q.id!==r.id&&q.status==='finished');
-return `<button onclick="bookId=editing=null;render()">‹ Back</button> <span class="dim">Version 16</span>
+return `<button onclick="bookId=editing=null;render()">‹ Back</button> <span class="dim">Version 17</span>
 <div class="hero" style="text-align:center;margin-top:12px">${/^(https:\/\/|data:image\/jpeg;)/.test(e.cover_url||'')?`<img class="bg" src="${esc(e.cover_url)}" alt="">`:''}<div style="width:170px;margin:8px auto 18px">${cover(w)}</div><h1 style="font-size:22px;margin:0 0 4px">${esc(w.title)}</h1><div class="dim">${esc(author(w))} · ${S[r.status]}</div></div>
 ${audio?'':`<div class="card"><b>Page ${at}${t?' of '+t+' · '+pc+'%':''}</b><div class="track"><i style="width:${pc}%"></i></div>${pace?`<div class="dim">${pace} pages per reading day${r.status==='reading'&&t>at?` · estimate: ${Math.ceil((t-at)/pace)} more reading days`:''}</div>`:''}</div>`}
 <details ${x?'open':''}><summary class="btn">${x?'Edit session':'Log reading'}</summary><form class="card" onsubmit="event.preventDefault();logIt(this)">
@@ -175,6 +182,7 @@ const n=period==='all'?4:7,keys=[...new Set([...ss.map(x=>x.read_on.slice(0,n)),
 const [y,mo]=cal.split('-').map(Number),gap=(new Date(y,mo-1,1).getDay()+6)%7,len=new Date(y,mo,0).getDate(),read=new Set(all.map(x=>x.read_on));
 return `<div class="head"><h1>Statistics</h1><select style="width:auto" onchange="period=this.value;if(period!=='all')cal=period+cal.slice(4);render()">${years.map(v=>`<option ${v===period?'selected':''}>${v}</option>`).join('')}<option value="all" ${period==='all'?'selected':''}>All time</option></select></div>
 <div class="grid three">${tile('books',count(fin),'books')}${tile('pages',pg,'pages')}${tile('days read',days.size,'days')}${tile('per day',days.size?Math.round(pg/days.size):0,'days')}${tile('best streak',best,'days')}${tile('hours heard',Math.round(mins/6)/10,'heard')}</div>
+<div class="card head" onclick="cabinet()"><b>🏅 Medal cabinet</b><span class="dim">${medals.length} earned ›</span></div>
 ${goalRings(all)}
 <h2>${n===4?'Years':'Months'}</h2><div class="card">${rows.map(r=>`<div class="mrow" onclick="sheet('p','${r.k}')"><b>${n===4?r.k:new Date(r.k+'-15').toLocaleDateString('en-GB',{month:'short'})}</b><div class="track"><i style="width:${r.p/max*100}%"></i></div><span>${r.p.toLocaleString()} p</span><span class="dim">${r.b} bk ›</span></div>`).join('')||'<p class="dim">Nothing recorded.</p>'}</div>
 <h2>Calendar</h2><div class="card"><div class="head"><button onclick="move(-1)">‹</button><b>${new Date(y,mo-1).toLocaleString('en-GB',{month:'long',year:'numeric'})}</b><button onclick="move(1)">›</button></div><div class="cal">${[...'MTWTFSS'].map(d=>`<span class="dim">${d}</span>`).join('')}${'<span></span>'.repeat(gap)}${[...Array(len)].map((_,i)=>{const d=cal+'-'+String(i+1).padStart(2,'0');return `<span class="${read.has(d)?'on':''}" onclick="sheet('d','${d}')">${i+1}</span>`}).join('')}</div></div>`}
