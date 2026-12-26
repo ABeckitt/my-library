@@ -72,7 +72,27 @@ const S={want:'Want to read',reading:'Reading',finished:'Finished',paused:'On ho
 let works=[],tab='Today',bookId=null,editing=null,found=[];
 const ok=r=>{if(r.error)throw r.error;return r.data};
 const run=async f=>{$('#err').textContent='';try{await f()}catch(e){$('#err').textContent=e.message;scrollTo(0,0)}};
-async function load(){let all=[],part;do{part=ok(await sb.from('works').select('*,work_authors(authors(name)),editions(*),readings(*,sessions(*))').order('created_at',{ascending:false}).order('id').range(all.length,all.length+499));all.push(...part)}while(part.length===500);works=all.filter(w=>w.editions.length&&w.readings.length);render()}
+async function load(){let all=[],part;do{part=ok(await sb.from('works').select('*,work_authors(authors(name)),editions(*),readings(*,sessions(*))').order('created_at',{ascending:false}).order('id').range(all.length,all.length+499));all.push(...part)}while(part.length===500);works=all.filter(w=>w.editions.length&&w.readings.length);
+const n=await sb.from('notes').select('*').order('written_on',{ascending:false}).order('created_at',{ascending:false});notes=n.data||[];noteError=n.error?'Journal not ready: run reading-os-journal.sql in Supabase.':'';render()}
+let notes=[],noteError='',nq='',nk='all',nid=null,nbook='';
+const K={diary:'Diary',note:'Note',quote:'Quote',prediction:'Prediction',review:'Review'};
+const bookName=n=>works.find(w=>w.id===n.work_id)?.title||n.book||'';
+const noteCard=n=>`<div class="card"><div class="dim">${K[n.kind]} · ${n.written_on}${bookName(n)?' · '+esc(bookName(n)):''}${n.chapter?' · ch. '+esc(n.chapter):''}${n.page!=null?' · p. '+n.page:''}</div><p style="white-space:pre-wrap;margin:8px 0;${n.kind==='quote'?'font-style:italic;border-left:3px solid var(--accent);padding-left:10px':''}">${esc(n.body)}</p><div class="dim">${n.tags.map(t=>'#'+esc(t)).join(' ')}</div><button onclick="editNote('${n.id}')">Edit</button> <button onclick="dropNote('${n.id}')">Delete</button></div>`;
+const noteList=()=>{const q=nq.toLowerCase().replace('#','');return notes.filter(n=>(nk==='all'||n.kind===nk)&&(n.body+' '+bookName(n)+' '+n.tags.join(' ')).toLowerCase().includes(q)).map(noteCard).join('')||'<p class="dim">Nothing here yet.</p>'};
+function journal(){const x=notes.find(n=>n.id===nid),sel=x?x.work_id:nbook;return `<h1>Journal</h1>${noteError?`<p class="dim">${noteError}</p>`:''}
+<details ${x||nbook?'open':''}><summary class="btn">${x?'Edit entry':'New entry'}</summary><form class="card" onsubmit="event.preventDefault();saveNote(this)">
+<select name="k">${Object.entries(K).map(([k,v])=>`<option value="${k}" ${(x?.kind||(nbook?'note':'diary'))===k?'selected':''}>${v}</option>`).join('')}</select>
+<select name="w"><option value="">No particular book</option>${[...works].sort((a,b)=>a.title.localeCompare(b.title)).map(w=>`<option value="${w.id}" ${sel===w.id?'selected':''}>${esc(w.title)}</option>`).join('')}</select>
+<textarea name="body" rows="6" placeholder="Write, or tap the microphone on your keyboard" required>${esc(x?.body)}</textarea>
+<div class="grid"><input name="c" placeholder="Chapter" value="${esc(x?.chapter)}"><input name="pg" type="number" min="0" placeholder="Page" value="${x?.page??''}"></div>
+<input name="tags" placeholder="Themes, separated by commas" value="${esc(x?.tags.join(', '))}"><input type="date" name="d" value="${x?.written_on||today()}" required><button class="main">Save entry</button></form></details>
+<input type="search" placeholder="Search entries, books, themes" value="${esc(nq)}" oninput="nq=this.value;$('#nl').innerHTML=noteList()"><div class="chips">${['all',...Object.keys(K)].map(k=>`<button class="${k===nk?'sel':''}" onclick="nk='${k}';render()">${k==='all'?'All':K[k]}</button>`).join('')}</div><div id="nl">${noteList()}</div>`}
+const saveNote=f=>run(async()=>{if(busy)return;const id=f.w.value||null,old=notes.find(n=>n.id===nid);
+const row={kind:f.k.value,work_id:id,book:works.find(w=>w.id===id)?.title||(old&&!old.work_id?old.book:null),body:f.body.value,chapter:f.c.value||null,page:num(f.pg.value),tags:f.tags.value.split(',').map(t=>t.trim()).filter(Boolean),written_on:f.d.value};
+busy=true;try{ok(nid?await sb.from('notes').update(row).eq('id',nid):await sb.from('notes').insert(row));nid=null;nbook='';await load()}finally{busy=false}});
+function editNote(id){nid=id;nbook='';tab='Journal';bookId=null;render();scrollTo(0,0)}
+function writeAbout(id){nid=null;nbook=id;tab='Journal';bookId=null;render();scrollTo(0,0)}
+const dropNote=id=>{if(confirm('Delete this entry?'))run(async()=>{ok(await sb.from('notes').delete().eq('id',id));await load()})};
 
 const author=w=>w.work_authors.map(a=>a.authors.name).join(', ');
 const ed=w=>w.editions[0];
@@ -111,7 +131,7 @@ function detail(w){const r=current(w),e=ed(w),list=sorted(r),x=list.find(q=>q.id
 const days=new Set(list.filter(q=>q.end_page!=null&&!q.imported).map(q=>q.read_on)),done=list.filter(q=>!q.imported).reduce((n,q)=>n+counted(q,w),0),pace=days.size?Math.round(done/days.size):0,pc=t?Math.min(100,Math.round(at/t*100)):0;
 const fmt=(d,o)=>new Date(d+'T12:00').toLocaleDateString('en-GB',o),months={};list.forEach(q=>(months[q.read_on.slice(0,7)]??=[]).push(q));
 const past=w.readings.filter(q=>q.id!==r.id&&q.status==='finished');
-return `<button onclick="bookId=editing=null;render()">‹ Back</button> <span class="dim">Version 13</span>
+return `<button onclick="bookId=editing=null;render()">‹ Back</button> <span class="dim">Version 14</span>
 <div class="hero" style="text-align:center;margin-top:12px">${/^(https:\/\/|data:image\/jpeg;)/.test(e.cover_url||'')?`<img class="bg" src="${esc(e.cover_url)}" alt="">`:''}<div style="width:170px;margin:8px auto 18px">${cover(w)}</div><h1 style="font-size:22px;margin:0 0 4px">${esc(w.title)}</h1><div class="dim">${esc(author(w))} · ${S[r.status]}</div></div>
 ${audio?'':`<div class="card"><b>Page ${at}${t?' of '+t+' · '+pc+'%':''}</b><div class="track"><i style="width:${pc}%"></i></div>${pace?`<div class="dim">${pace} pages per reading day${r.status==='reading'&&t>at?` · estimate: ${Math.ceil((t-at)/pace)} more reading days`:''}</div>`:''}</div>`}
 <details ${x?'open':''}><summary class="btn">${x?'Edit session':'Log reading'}</summary><form class="card" onsubmit="event.preventDefault();logIt(this)">
@@ -120,6 +140,7 @@ ${audio?'':`<div class="card"><b>Page ${at}${t?' of '+t+' · '+pc+'%':''}</b><di
 <label>Minutes<input type="number" min="1" name="t" value="${x?.minutes??''}"></label><label>Note<textarea name="n">${esc(x?.note)}</textarea></label><button class="main">Save session</button></form></details>
 ${Object.entries(months).map(([m,l])=>`<h2>${fmt(m+'-01',{month:'long',year:'numeric'})}</h2><div class="card">${l.map(q=>`<div style="padding:8px 0;border-bottom:.5px solid var(--line)"><b>${fmt(q.read_on,{weekday:'short',day:'numeric'})}</b> · ${q.end_page!=null?counted(q,w)+' pages':'listening'}${q.minutes?' · '+q.minutes+' min':''}<div class="dim">${esc(q.note)}</div><button onclick="editing='${q.id}';render();scrollTo(0,0)">Edit</button> <button onclick="del('${q.id}')">Delete</button></div>`).join('')}</div>`).join('')}
 ${past.length?`<h2>Earlier reads</h2><div class="card">${past.map(q=>`<div>Finished ${q.finished?fmt(q.finished,{day:'numeric',month:'long',year:'numeric'}):'(no date)'}${q.rating?' · '+q.rating+' ★':''}</div>`).join('')}</div>`:''}
+<h2>Journal</h2><button class="main" onclick="writeAbout('${w.id}')">Add note or quote</button><div style="height:10px"></div>${notes.filter(n=>n.work_id===w.id).map(noteCard).join('')}
 <h2>Manage</h2><details><summary class="card">Status and rating</summary><form class="card" onsubmit="event.preventDefault();saveBook(this)"><label>Status<select name="s">${Object.entries(S).map(([k,v])=>`<option value="${k}" ${r.status===k?'selected':''}>${v}</option>`).join('')}</select></label>
 <label>Started<input type="date" name="from" value="${r.started||''}"></label><label>Finished<input type="date" name="to" value="${r.finished||''}"></label><label>Rating out of 5<input type="number" name="rt" min="0" max="5" step="0.25" value="${r.rating??''}"></label><button class="main">Save</button> <button type="button" onclick="again()">Read again</button></form></details>
 <details><summary class="card">Edit details and cover</summary><form class="card" onsubmit="event.preventDefault();saveInfo(this)"><label>Title<input name="ti" value="${esc(w.title)}" required></label><label>Authors, separated by commas<input name="au" value="${esc(author(w))}" required></label>
@@ -148,8 +169,8 @@ return `<h1>Statistics</h1><select onchange="period=this.value;if(period!=='all'
 <div class="card"><div class="dim">Listening</div><div class="big">${Math.floor(mins/60)}h ${mins%60}m</div></div>${months}
 <h2>Calendar</h2><div class="card"><div class="head"><button onclick="move(-1)">‹</button><b>${new Date(y,mo-1).toLocaleString('en-GB',{month:'long',year:'numeric'})}</b><button onclick="move(1)">›</button></div><div class="cal">${[...'MTWTFSS'].map(d=>`<span class="dim">${d}</span>`).join('')}${'<span></span>'.repeat(gap)}${[...Array(len)].map((_,i)=>`<span class="${read.has(cal+'-'+String(i+1).padStart(2,'0'))?'on':''}">${i+1}</span>`).join('')}</div></div>`}
 function move(n){const [y,mo]=cal.split('-').map(Number);cal=new Date(y,mo-1+n,15).toLocaleDateString('en-CA').slice(0,7);render()}
-const ICON={Today:'<path d="M3 11l9-8 9 8v10h-6v-6H9v6H3z"/>',Library:'<path d="M4 4v16M9 4v16M14 5l5 15"/>',Stats:'<path d="M5 20v-8M12 20V4M19 20v-6"/>',Add:'<circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/>'};
-const views={Stats:stats,
+const ICON={Journal:'<path d="M5 4h14v16H5zM9 9h6M9 13h6"/>',Today:'<path d="M3 11l9-8 9 8v10h-6v-6H9v6H3z"/>',Library:'<path d="M4 4v16M9 4v16M14 5l5 15"/>',Stats:'<path d="M5 20v-8M12 20V4M19 20v-6"/>',Add:'<circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/>'};
+const views={Journal:journal,Stats:stats,
 Today(){const now=works.filter(w=>current(w).status==='reading'),y=today().slice(0,4),p=pages(today()),g=goal('dayGoal',25),bg=goal('yearGoal',15);
 const done=new Set(works.flatMap(w=>w.kind==='book'&&w.readings.some(r=>r.status==='finished'&&r.finished?.startsWith(y))?[(w.title+'|'+author(w)).toLowerCase()]:[])).size;
 const all=works.flatMap(w=>w.readings.flatMap(r=>r.sessions.map(x=>({...x,n:counted(x,w)}))));
@@ -167,7 +188,7 @@ Add(){return `<h1>Add a book</h1><form class="card" onsubmit="event.preventDefau
 ${found.map((b,i)=>`<div class="card"><h3>${esc(b.title)}</h3><p class="dim">${esc(b.author)} · ${b.pages||'?'} pages</p><button onclick="add(found[${i}])">Add</button></div>`).join('')}
 <form class="card" onsubmit="event.preventDefault();add({title:this.t.value,author:this.a.value,pages:num(this.p.value),kind:this.k.value})"><h3>Or enter it yourself</h3><input name="t" placeholder="Title" required><input name="a" placeholder="Author" required><input name="p" type="number" min="1" placeholder="Published pages"><select name="k"><option value="book">Book</option><option value="essay">Essay</option><option value="short_story">Short story</option><option value="article">Article</option></select><button class="main">Add</button></form>`}};
 
-function render(){const w=works.find(w=>w.id===bookId);m.innerHTML=w?detail(w):views[tab]();$('#nav').hidden=false;$('#nav').innerHTML=['Today','Library','Stats','Add'].map(n=>`<button class="${n===tab?'sel':''}" onclick="tab='${n}';bookId=editing=null;render();scrollTo(0,0)"><svg viewBox="0 0 24 24">${ICON[n]}</svg>${n}</button>`).join('')}
+function render(){const w=works.find(w=>w.id===bookId);m.innerHTML=w?detail(w):views[tab]();$('#nav').hidden=false;$('#nav').innerHTML=['Today','Library','Add','Journal','Stats'].map(n=>`<button class="${n===tab?'sel':''}" onclick="tab='${n}';bookId=editing=nid=null;nbook='';render();scrollTo(0,0)"><svg viewBox="0 0 24 24">${ICON[n]}</svg>${n}</button>`).join('')}
 function show(id){bookId=id;editing=null;render();scrollTo(0,0)}
 const W=()=>works.find(w=>w.id===bookId);
 const find=q=>run(async()=>{const n=q.replace(/[- ]/g,'');const r=await fetch('https://openlibrary.org/search.json?limit=10&fields=title,author_name,number_of_pages_median,cover_i&q='+encodeURIComponent(/^(\d{13}|\d{9}[\dX])$/.test(n)?'isbn:'+n:q));if(!r.ok)throw new Error('Search failed');found=(await r.json()).docs.map(d=>({title:d.title,author:d.author_name?.[0]||'Unknown',pages:d.number_of_pages_median,cover:d.cover_i}));render();if(!found.length)throw new Error('No matches')});
@@ -210,7 +231,7 @@ for(const p of prev)ok(await sb.from('works').delete().eq('id',p.id));n++}
 }finally{busy=false;const msg=$('#err').textContent;await load();$('#err').textContent=msg}
 $('#err').textContent='Imported '+n+' books and '+c+' sessions.'});
 const drop=()=>{if(confirm('Delete this book and all its sessions?'))run(async()=>{ok(await sb.from('works').delete().eq('id',bookId));bookId=null;await load()})};
-function backup(){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(works,null,1)],{type:'application/json'}));a.download='reading-os-'+today()+'.json';a.click()}
+function backup(){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify({works,notes},null,1)],{type:'application/json'}));a.download='reading-os-'+today()+'.json';a.click()}
 const signIn=f=>run(async()=>{ok(await sb.auth.signInWithPassword({email:f.e.value,password:f.p.value}));await load()});
 run(async()=>{if(ok(await sb.auth.getSession()).session)return load();m.innerHTML='<h1>Reading OS</h1><form class="card" onsubmit="event.preventDefault();signIn(this)"><input name="e" type="email" placeholder="Email" autocomplete="username" required><input name="p" type="password" placeholder="Password" autocomplete="current-password" required><button class="main">Sign in</button></form>'});
 </script></body></html>
