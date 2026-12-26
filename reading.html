@@ -3,6 +3,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <title>Reading OS</title><meta name="apple-mobile-web-app-title" content="Reading">
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
 :root{--bg:#f2f2f7;--card:#fff;--ink:#000;--dim:#8a8a8e;--line:#3c3c4330;--fill:#7676801f;--accent:#9b2d3c;color-scheme:light dark}
 @media(prefers-color-scheme:dark){:root{--bg:#000;--card:#1c1c1e;--ink:#fff;--dim:#98989f;--line:#54545899;--fill:#7676803d;--accent:#ff6b7d}}
@@ -56,6 +57,9 @@ input,select,textarea,button{border-radius:14px}button.main,.btn{background:var(
 .week{display:flex;gap:8px;align-items:flex-end;height:90px;margin-top:14px}.week div{flex:1;display:flex;flex-direction:column;justify-content:flex-end;height:100%;text-align:center;font-size:11px;color:var(--dim)}.week i{display:block;border-radius:6px;background:var(--accent);min-height:4px;margin-bottom:5px}
 nav{left:14px;right:14px;max-width:572px;margin:auto;bottom:calc(env(safe-area-inset-bottom) + 8px);padding:4px;border:.5px solid var(--line);border-radius:30px;box-shadow:0 10px 30px #0004}nav button{border-radius:24px}nav .sel{background:var(--fill)}
 @keyframes rise{from{opacity:0;transform:translateY(10px)}}@media(prefers-reduced-motion:no-preference){#m>.hero,#m>.card{animation:rise .35s ease both}}
+body,h1,h2,h3,.big,.cv,.hero h3,input,select,textarea,button,.btn{font-family:'Instrument Sans',-apple-system,sans-serif}
+body{font-size:15px}h1{font-size:28px}h2{font-size:17px;margin:22px 0 8px}h3,.hero h3{font-size:17px}.big{font-size:26px}
+.card{padding:15px}button,.btn,button.main{font-size:14px}input,select,textarea{font-size:16px}label,.dim{font-size:12px}.chips button{font-size:13px;padding:7px 12px}.hs small,.shelf small{font-size:11px}.hero .row>.cv{width:88px}
 </style></head><body>
 <div id="err" role="alert"></div><main id="m">Loading…</main><nav id="nav" hidden></nav>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
@@ -107,8 +111,8 @@ function detail(w){const r=current(w),e=ed(w),list=sorted(r),x=list.find(q=>q.id
 const days=new Set(list.filter(q=>q.end_page!=null&&!q.imported).map(q=>q.read_on)),done=list.filter(q=>!q.imported).reduce((n,q)=>n+counted(q,w),0),pace=days.size?Math.round(done/days.size):0,pc=t?Math.min(100,Math.round(at/t*100)):0;
 const fmt=(d,o)=>new Date(d+'T12:00').toLocaleDateString('en-GB',o),months={};list.forEach(q=>(months[q.read_on.slice(0,7)]??=[]).push(q));
 const past=w.readings.filter(q=>q.id!==r.id&&q.status==='finished');
-return `<button onclick="bookId=editing=null;render()">‹ Back</button> <span class="dim">Version 12</span>
-<div class="hero" style="text-align:center;margin-top:12px">${/^(https:\/\/|data:image\/jpeg;)/.test(e.cover_url||'')?`<img class="bg" src="${esc(e.cover_url)}" alt="">`:''}<div style="width:170px;margin:8px auto 18px">${cover(w)}</div><h1 style="font-size:28px;margin:0 0 4px">${esc(w.title)}</h1><div class="dim">${esc(author(w))} · ${S[r.status]}</div></div>
+return `<button onclick="bookId=editing=null;render()">‹ Back</button> <span class="dim">Version 13</span>
+<div class="hero" style="text-align:center;margin-top:12px">${/^(https:\/\/|data:image\/jpeg;)/.test(e.cover_url||'')?`<img class="bg" src="${esc(e.cover_url)}" alt="">`:''}<div style="width:170px;margin:8px auto 18px">${cover(w)}</div><h1 style="font-size:22px;margin:0 0 4px">${esc(w.title)}</h1><div class="dim">${esc(author(w))} · ${S[r.status]}</div></div>
 ${audio?'':`<div class="card"><b>Page ${at}${t?' of '+t+' · '+pc+'%':''}</b><div class="track"><i style="width:${pc}%"></i></div>${pace?`<div class="dim">${pace} pages per reading day${r.status==='reading'&&t>at?` · estimate: ${Math.ceil((t-at)/pace)} more reading days`:''}</div>`:''}</div>`}
 <details ${x?'open':''}><summary class="btn">${x?'Edit session':'Log reading'}</summary><form class="card" onsubmit="event.preventDefault();logIt(this)">
 <label>Date<input type="date" name="d" max="${today()}" value="${x?.read_on||today()}" required></label>
@@ -153,7 +157,7 @@ const live=new Set(all.filter(x=>!x.imported).map(x=>x.read_on));let streak=0,i=
 const week=[6,5,4,3,2,1,0].map(day),per=week.map(d=>all.filter(x=>x.read_on===d).reduce((n,x)=>n+x.n,0)),mins=all.filter(x=>week.includes(x.read_on)&&x.end_page==null).reduce((n,x)=>n+x.minutes,0),max=Math.max(1,...per);
 return `<div class="dim">${new Date().toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'long'})}</div><h1>Today</h1>
 ${now.map(card).join('')||'<div class="card dim">Set a book to Reading and it appears here.</div>'}
-<div class="card" onclick="setGoal('dayGoal','Daily page goal',25)"><div class="dim">Pages today</div><div class="big" style="font-size:64px;color:var(--accent)">${p}</div><div class="track"><i style="width:${Math.min(100,p/g*100)}%"></i></div><div class="dim">${p>=g?'Daily goal reached':g-p+' to go'} · goal ${g}</div>
+<div class="card" onclick="setGoal('dayGoal','Daily page goal',25)"><div class="dim">Pages today</div><div class="big" style="font-size:44px;color:var(--accent)">${p}</div><div class="track"><i style="width:${Math.min(100,p/g*100)}%"></i></div><div class="dim">${p>=g?'Daily goal reached':g-p+' to go'} · goal ${g}</div>
 <div class="week">${week.map((d,i)=>`<div><i style="height:${per[i]/max*56}px"></i>${'SMTWTFS'[new Date(d+'T12:00').getDay()]}</div>`).join('')}</div></div>
 <div class="grid"><div class="card" onclick="setGoal('yearGoal','Books to finish this year',15)"><div class="big">${done}</div><div class="dim">books in ${y} · goal ${bg}</div></div><div class="card"><div class="big">${streak}</div><div class="dim">day streak</div></div></div>
 <div class="card"><div class="dim">This week</div><b>${per.reduce((a,b)=>a+b,0)} pages · ${Math.floor(mins/60)}h ${mins%60}m listening</b></div>`},
