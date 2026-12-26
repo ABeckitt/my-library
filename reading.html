@@ -38,6 +38,24 @@ nav svg{display:block;width:25px;height:25px;margin:0 auto 2px;fill:none;stroke:
 .hs small{display:block;font-size:12px;margin-top:4px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 .head h2{margin:18px 0 0}.head button{background:none;margin-top:14px}
 .btn{display:block;text-align:center;background:var(--accent);color:#fff;font-size:17px;font-weight:600;padding:13px;border-radius:10px;margin-bottom:8px}
+summary{list-style:none;cursor:pointer}summary::-webkit-details-marker{display:none}
+
+:root{--bg:#f4efe6;--card:#fffcf6;--ink:#1d1a17;--dim:#7b7268;--accent:#a8671c;--on:#fff;--fill:#8a6a3a17;--line:#6b543622}
+@media(prefers-color-scheme:dark){:root{--bg:#0e0d10;--card:#19171c;--ink:#f5efe4;--dim:#9d958a;--accent:#efb85a;--on:#1d1406;--fill:#ffffff12;--line:#ffffff14}}
+body{background:radial-gradient(120% 420px at 50% 0,color-mix(in srgb,var(--accent) 13%,transparent),transparent) no-repeat,var(--bg);min-height:100vh}
+h1,h2,.big{font-family:ui-serif,'New York',Georgia,serif}h1{font-size:40px}h2{font-size:21px;margin:28px 0 10px}.big{font-size:38px;line-height:1.1}
+.card{border-radius:22px;padding:18px;box-shadow:inset 0 0 0 .5px var(--line),0 8px 24px #0000000f}
+input,select,textarea,button{border-radius:14px}button.main,.btn{background:var(--accent);color:var(--on)}.chips .sel{background:var(--accent);color:var(--on)}.cal .on{color:var(--on)}
+.cv{border-radius:5px 9px 9px 5px;box-shadow:0 10px 22px #0005;font:600 13px/1.2 ui-serif,Georgia,serif;color:#fff;background:linear-gradient(150deg,hsl(var(--h,30) 38% 38%),hsl(var(--h,30) 45% 18%))}
+.cv:after{content:'';position:absolute;inset:0;background:linear-gradient(90deg,#0004,#fff3 5%,transparent 11%)}
+.hs>div{flex-basis:108px}.hs,.shelf{padding-bottom:16px}
+.hero{position:relative;overflow:hidden;border-radius:28px;padding:20px;margin-bottom:12px;background:#221d22;color:#fff;isolation:isolate}
+.hero>.bg{position:absolute;inset:-40px;width:calc(100% + 80px);height:calc(100% + 80px);object-fit:cover;filter:blur(34px) saturate(1.5) brightness(.45);z-index:-1}
+.hero .row>.cv{width:104px}.hero .dim{color:#ffffffb8}.hero h3{font:700 23px/1.15 ui-serif,'New York',Georgia,serif}.hero .track{background:#fff3}.hero .track i{background:#fff}
+.hero input{background:#ffffff26;color:#fff}.hero input::placeholder{color:#fffa}.hero .quick button{background:#fff;color:#111;font-weight:700;padding:9px 20px}.hero .quick{margin-top:16px}
+.week{display:flex;gap:8px;align-items:flex-end;height:90px;margin-top:14px}.week div{flex:1;display:flex;flex-direction:column;justify-content:flex-end;height:100%;text-align:center;font-size:11px;color:var(--dim)}.week i{display:block;border-radius:6px;background:var(--accent);min-height:4px;margin-bottom:5px}
+nav{left:14px;right:14px;max-width:572px;margin:auto;bottom:calc(env(safe-area-inset-bottom) + 8px);padding:4px;border:.5px solid var(--line);border-radius:30px;box-shadow:0 10px 30px #0004}nav button{border-radius:24px}nav .sel{background:var(--fill)}
+@keyframes rise{from{opacity:0;transform:translateY(10px)}}@media(prefers-reduced-motion:no-preference){#m>.hero,#m>.card{animation:rise .35s ease both}}
 </style></head><body>
 <div id="err" role="alert"></div><main id="m">Loading…</main><nav id="nav" hidden></nav>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
@@ -61,12 +79,12 @@ const sorted=r=>[...r.sessions].sort((a,b)=>b.read_on.localeCompare(a.read_on)||
 const counted=(s,w)=>{if(s.end_page==null)return 0;const t=total(w.editions.find(e=>e.id===s.edition_id))||Infinity;return Math.min(s.end_page,t)-Math.min(s.start_page,t)};
 const pages=from=>works.reduce((n,w)=>n+w.readings.reduce((n,r)=>n+r.sessions.filter(s=>s.read_on>=from&&s.read_on<=today()).reduce((n,s)=>n+counted(s,w),0),0),0);
 
-const cover=w=>`<div class="cv">${esc(w.title)}${/^(https:\/\/|data:image\/jpeg;)/.test(ed(w).cover_url||'')?`<img src="${esc(ed(w).cover_url)}" alt="" loading="lazy" onerror="this.remove()">`:''}</div>`;
+const cover=w=>`<div class="cv" style="--h:${[...w.title].reduce((n,c)=>n+c.charCodeAt(0),0)%360}">${esc(w.title)}${/^(https:\/\/|data:image\/jpeg;)/.test(ed(w).cover_url||'')?`<img src="${esc(ed(w).cover_url)}" alt="" loading="lazy" onerror="this.remove()">`:''}</div>`;
 const day=n=>{const d=new Date();d.setDate(d.getDate()-n);return d.toLocaleDateString('en-CA')};
 const goal=(k,d)=>+localStorage.getItem(k)||d;
 function setGoal(k,label,d){const v=+prompt(label,goal(k,d));if(v>0){localStorage.setItem(k,v);render()}}
 function card(w){const r=current(w),audio=ed(w).format==='audiobook',at=sorted(r).find(s=>s.end_page!=null)?.end_page||0,t=total(ed(w)),pc=t?Math.min(100,Math.round(at/t*100)):0;
-return `<div class="card"><div class="row" onclick="show('${w.id}')">${cover(w)}<div class="grow"><h3>${esc(w.title)}</h3><div class="dim">${esc(author(w))}</div>${audio?'':`<div class="track"><i style="width:${pc}%"></i></div><div class="dim">Page ${at}${t?' of '+t+' · '+pc+'%':''}</div>`}</div></div>
+const u=ed(w).cover_url||'';return `<div class="hero">${/^(https:\/\/|data:image\/jpeg;)/.test(u)?`<img class="bg" src="${esc(u)}" alt="">`:''}<div class="row" onclick="show('${w.id}')">${cover(w)}<div class="grow"><h3>${esc(w.title)}</h3><div class="dim">${esc(author(w))}</div>${audio?'':`<div class="track"><i style="width:${pc}%"></i></div><div class="dim">Page ${at}${t?' of '+t+' · '+pc+'%':''}</div>`}</div></div>
 <form class="quick" onsubmit="event.preventDefault();quick('${w.id}',this.v.value)"><input name="v" type="number" min="1" inputmode="numeric" placeholder="${audio?'Minutes listened':'Now on page…'}" required><button>Log</button></form></div>`}
 const quick=(id,v)=>run(async()=>{if(busy)return;const w=works.find(x=>x.id===id),r=current(w),audio=ed(w).format==='audiobook',at=sorted(r).find(s=>s.end_page!=null)?.end_page||0;
 if(!audio&&+v<=at)throw new Error('You are already on page '+at+'. Open the book to correct earlier sessions.');
@@ -85,24 +103,32 @@ function linkCover(){const u=(prompt('Paste the image link (starts with https://
 const covers=()=>run(async()=>{if(busy)return;scrollTo(0,0);busy=true;let n=0;const miss=works.filter(w=>!ed(w).cover_url);try{for(const [i,w] of miss.entries()){$('#err').textContent='Finding covers '+(i+1)+' of '+miss.length+'…';
 const r=await fetch('https://openlibrary.org/search.json?limit=1&fields=cover_i&title='+encodeURIComponent(w.title)+'&author='+encodeURIComponent(author(w)));if(r.ok){const c=(await r.json()).docs[0]?.cover_i;if(c){ok(await sb.from('editions').update({cover_url:`https://covers.openlibrary.org/b/id/${c}-M.jpg`}).eq('id',ed(w).id));n++}}
 await new Promise(z=>setTimeout(z,1100))}}finally{busy=false}await load();$('#err').textContent='Added '+n+' covers.'});
-function detail(w){const r=current(w),e=ed(w),list=r?sorted(r):[],x=list.find(s=>s.id===editing),last=list.find(s=>s.end_page!=null)?.end_page||0;
-return `<button onclick="bookId=editing=null;render()">‹ Back</button><div style="width:130px;margin:12px auto">${cover(w)}</div><h1>${esc(w.title)}</h1><p class="dim">${esc(author(w))}</p>
-<div class="card"><label class="btn">Add or change cover<input type="file" accept="image/*" hidden onchange="photoCover(this.files[0])"></label><button onclick="linkCover()">Use an image link</button></div>
-<form class="card" onsubmit="event.preventDefault();logIt(this)"><h3>${x?'Edit session':'Log reading'}</h3>
+function detail(w){const r=current(w),e=ed(w),list=sorted(r),x=list.find(q=>q.id===editing),at=list.find(q=>q.end_page!=null)?.end_page||0,t=total(e),audio=e.format==='audiobook';
+const days=new Set(list.filter(q=>q.end_page!=null&&!q.imported).map(q=>q.read_on)),done=list.filter(q=>!q.imported).reduce((n,q)=>n+counted(q,w),0),pace=days.size?Math.round(done/days.size):0,pc=t?Math.min(100,Math.round(at/t*100)):0;
+const fmt=(d,o)=>new Date(d+'T12:00').toLocaleDateString('en-GB',o),months={};list.forEach(q=>(months[q.read_on.slice(0,7)]??=[]).push(q));
+const past=w.readings.filter(q=>q.id!==r.id&&q.status==='finished');
+return `<button onclick="bookId=editing=null;render()">‹ Back</button> <span class="dim">Version 12</span>
+<div class="hero" style="text-align:center;margin-top:12px">${/^(https:\/\/|data:image\/jpeg;)/.test(e.cover_url||'')?`<img class="bg" src="${esc(e.cover_url)}" alt="">`:''}<div style="width:170px;margin:8px auto 18px">${cover(w)}</div><h1 style="font-size:28px;margin:0 0 4px">${esc(w.title)}</h1><div class="dim">${esc(author(w))} · ${S[r.status]}</div></div>
+${audio?'':`<div class="card"><b>Page ${at}${t?' of '+t+' · '+pc+'%':''}</b><div class="track"><i style="width:${pc}%"></i></div>${pace?`<div class="dim">${pace} pages per reading day${r.status==='reading'&&t>at?` · estimate: ${Math.ceil((t-at)/pace)} more reading days`:''}</div>`:''}</div>`}
+<details ${x?'open':''}><summary class="btn">${x?'Edit session':'Log reading'}</summary><form class="card" onsubmit="event.preventDefault();logIt(this)">
 <label>Date<input type="date" name="d" max="${today()}" value="${x?.read_on||today()}" required></label>
-<label>Start page<input type="number" min="0" name="a" value="${x?x.start_page??'':last}"></label>
-<label>End page (leave blank for listening only)<input type="number" min="0" name="b" value="${x?.end_page??''}"></label>
-<label>Minutes<input type="number" min="1" name="t" value="${x?.minutes??''}"></label>
-<label>Note<textarea name="n">${esc(x?.note)}</textarea></label><button class="main">Save session</button></form>
-<form class="card" onsubmit="event.preventDefault();saveBook(this)"><h3>Book</h3>
-<p class="dim">Published pages: ${e.published_pages??'unknown'}</p>
-<label>My reading page count<input type="number" min="1" name="my" value="${e.my_pages??''}"></label>
-<label>Status<select name="s">${Object.entries(S).map(([k,v])=>`<option value="${k}" ${r?.status===k?'selected':''}>${v}</option>`).join('')}</select></label>
-<label>Started<input type="date" name="from" value="${r?.started||''}"></label><label>Finished<input type="date" name="to" value="${r?.finished||''}"></label>
-<label>Rating out of 5<input type="number" name="rt" min="0" max="5" step="0.25" value="${r?.rating??''}"></label>
-<button class="main">Save book</button> <button type="button" onclick="again()">Read again</button></form>
-<button onclick="drop()">Delete book</button><h2>Sessions</h2>${list.map(s=>`<div class="card">${s.read_on} · ${s.end_page!=null?counted(s,w)+' pages ('+s.start_page+'–'+s.end_page+')':'listening'}${s.minutes?' · '+s.minutes+' min':''}<p class="dim">${esc(s.note)}</p><button onclick="editing='${s.id}';render();scrollTo(0,0)">Edit</button> <button onclick="del('${s.id}')">Delete</button></div>`).join('')||'<p class="dim">None yet.</p>'}`}
-
+<div class="grid"><label>Start page<input type="number" min="0" name="a" value="${x?x.start_page??'':at}"></label><label>End page<input type="number" min="0" name="b" value="${x?.end_page??''}"></label></div>
+<label>Minutes<input type="number" min="1" name="t" value="${x?.minutes??''}"></label><label>Note<textarea name="n">${esc(x?.note)}</textarea></label><button class="main">Save session</button></form></details>
+${Object.entries(months).map(([m,l])=>`<h2>${fmt(m+'-01',{month:'long',year:'numeric'})}</h2><div class="card">${l.map(q=>`<div style="padding:8px 0;border-bottom:.5px solid var(--line)"><b>${fmt(q.read_on,{weekday:'short',day:'numeric'})}</b> · ${q.end_page!=null?counted(q,w)+' pages':'listening'}${q.minutes?' · '+q.minutes+' min':''}<div class="dim">${esc(q.note)}</div><button onclick="editing='${q.id}';render();scrollTo(0,0)">Edit</button> <button onclick="del('${q.id}')">Delete</button></div>`).join('')}</div>`).join('')}
+${past.length?`<h2>Earlier reads</h2><div class="card">${past.map(q=>`<div>Finished ${q.finished?fmt(q.finished,{day:'numeric',month:'long',year:'numeric'}):'(no date)'}${q.rating?' · '+q.rating+' ★':''}</div>`).join('')}</div>`:''}
+<h2>Manage</h2><details><summary class="card">Status and rating</summary><form class="card" onsubmit="event.preventDefault();saveBook(this)"><label>Status<select name="s">${Object.entries(S).map(([k,v])=>`<option value="${k}" ${r.status===k?'selected':''}>${v}</option>`).join('')}</select></label>
+<label>Started<input type="date" name="from" value="${r.started||''}"></label><label>Finished<input type="date" name="to" value="${r.finished||''}"></label><label>Rating out of 5<input type="number" name="rt" min="0" max="5" step="0.25" value="${r.rating??''}"></label><button class="main">Save</button> <button type="button" onclick="again()">Read again</button></form></details>
+<details><summary class="card">Edit details and cover</summary><form class="card" onsubmit="event.preventDefault();saveInfo(this)"><label>Title<input name="ti" value="${esc(w.title)}" required></label><label>Authors, separated by commas<input name="au" value="${esc(author(w))}" required></label>
+<label>Published pages<input type="number" min="1" name="pp" value="${e.published_pages??''}"></label><label>My reading page count<input type="number" min="1" name="my" value="${e.my_pages??''}"></label><button class="main">Save details</button></form>
+<label class="btn">Add or change cover<input type="file" accept="image/*" hidden onchange="photoCover(this.files[0])"></label><button onclick="linkCover()">Use an image link</button></details>
+<button onclick="drop()">Delete book</button>`}
+const saveInfo=f=>run(async()=>{if(busy)return;const w=W(),names=[...new Set(f.au.value.split(',').map(n=>n.trim()).filter(Boolean))];if(!names.length)throw new Error('Enter an author.');busy=true;try{
+ok(await sb.from('works').update({title:f.ti.value.trim()}).eq('id',w.id));
+ok(await sb.from('editions').update({published_pages:num(f.pp.value),my_pages:num(f.my.value)}).eq('id',ed(w).id));
+if(names.join(', ')!==author(w)){const a=ok(await sb.from('authors').upsert(names.map(name=>({name})),{onConflict:'owner,name'}).select());
+ok(await sb.from('work_authors').upsert(a.map(x=>({work_id:w.id,author_id:x.id,position:names.indexOf(x.name)+1}))));
+ok(await sb.from('work_authors').delete().eq('work_id',w.id).not('author_id','in','('+a.map(x=>x.id).join(',')+')'))}
+await load()}finally{busy=false}});
 let period=today().slice(0,4),cal=today().slice(0,7);
 function stats(){const all=works.flatMap(w=>w.readings.flatMap(r=>r.sessions.filter(x=>x.read_on<=today()).map(x=>({...x,n:counted(x,w)})))),inP=d=>d&&(period==='all'||d.startsWith(period)),ss=all.filter(x=>inP(x.read_on));
 const fin=works.flatMap(w=>w.kind==='book'?w.readings.filter(r=>r.status==='finished'&&inP(r.finished)).map(r=>({w,d:r.finished})):[]),books=a=>new Set(a.map(f=>(f.w.title+'|'+author(f.w)).toLowerCase())).size;
@@ -126,12 +152,11 @@ const all=works.flatMap(w=>w.readings.flatMap(r=>r.sessions.map(x=>({...x,n:coun
 const live=new Set(all.filter(x=>!x.imported).map(x=>x.read_on));let streak=0,i=live.has(today())?0:1;while(live.has(day(i++)))streak++;
 const week=[6,5,4,3,2,1,0].map(day),per=week.map(d=>all.filter(x=>x.read_on===d).reduce((n,x)=>n+x.n,0)),mins=all.filter(x=>week.includes(x.read_on)&&x.end_page==null).reduce((n,x)=>n+x.minutes,0),max=Math.max(1,...per);
 return `<div class="dim">${new Date().toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'long'})}</div><h1>Today</h1>
-<div class="card" onclick="setGoal('dayGoal','Daily page goal',25)"><div class="ring" style="--p:${Math.min(100,p/g*100)}%"><div><div class="big">${p}</div><div class="dim">of ${g} pages</div></div></div></div>
-<div class="grid"><div class="card" onclick="setGoal('yearGoal','Books to finish this year',15)"><div class="dim">${y} books</div><div class="big">${done}</div><div class="dim">goal ${bg}</div><div class="track"><i style="width:${Math.min(100,done/bg*100)}%"></i></div></div>
-<div class="card"><div class="dim">Streak</div><div class="big">${streak}</div><div class="dim">days</div></div>
-<div class="card"><div class="dim">Last 7 days</div><div class="big">${per.reduce((a,b)=>a+b,0)}</div><div class="mini">${per.map(v=>`<i style="height:${v/max*100}%"></i>`).join('')}</div></div>
-<div class="card"><div class="dim">Listening, 7 days</div><div class="big">${Math.floor(mins/60)}h ${mins%60}m</div></div></div>
-<h2>Currently reading</h2>${now.map(card).join('')||'<p class="dim">Set a book to Reading to see it here.</p>'}`},
+${now.map(card).join('')||'<div class="card dim">Set a book to Reading and it appears here.</div>'}
+<div class="card" onclick="setGoal('dayGoal','Daily page goal',25)"><div class="dim">Pages today</div><div class="big" style="font-size:64px;color:var(--accent)">${p}</div><div class="track"><i style="width:${Math.min(100,p/g*100)}%"></i></div><div class="dim">${p>=g?'Daily goal reached':g-p+' to go'} · goal ${g}</div>
+<div class="week">${week.map((d,i)=>`<div><i style="height:${per[i]/max*56}px"></i>${'SMTWTFS'[new Date(d+'T12:00').getDay()]}</div>`).join('')}</div></div>
+<div class="grid"><div class="card" onclick="setGoal('yearGoal','Books to finish this year',15)"><div class="big">${done}</div><div class="dim">books in ${y} · goal ${bg}</div></div><div class="card"><div class="big">${streak}</div><div class="dim">day streak</div></div></div>
+<div class="card"><div class="dim">This week</div><b>${per.reduce((a,b)=>a+b,0)} pages · ${Math.floor(mins/60)}h ${mins%60}m listening</b></div>`},
 Library(){return `<h1>Library</h1><input type="search" placeholder="Search" value="${esc(term)}" oninput="term=this.value;$('#shelf').innerHTML=shelf()"><div class="chips">${['All',...Object.keys(F)].map(f=>`<button class="${f===filter?'sel':''}" onclick="pick('${f}')">${f}${f==='All'?'':' '+works.filter(w=>current(w).status===F[f]).length}</button>`).join('')}</div><div id="shelf">${shelf()}</div>
 <h2>Manage</h2><button class="main" onclick="covers()">Find missing covers</button><label class="card">Import from your old Reading app<input type="file" accept=".json" onchange="importOld(this.files[0])"></label><button onclick="backup()">Export backup</button> <button onclick="sb.auth.signOut().then(()=>location.reload())">Sign out</button>`},
 Add(){return `<h1>Add a book</h1><form class="card" onsubmit="event.preventDefault();find(this.q.value)"><input name="q" placeholder="Search title, author or ISBN" required><button class="main">Search</button></form>
@@ -157,7 +182,6 @@ busy=true;try{ok(editing?await sb.from('sessions').update(row).eq('id',editing):
 if(r.status==='want')ok(await sb.from('readings').update({status:'reading',started:r.started||row.read_on}).eq('id',r.id));
 editing=null;await load()}finally{busy=false}});
 const saveBook=f=>run(async()=>{const w=W(),s=f.s.value;
-ok(await sb.from('editions').update({my_pages:num(f.my.value)}).eq('id',ed(w).id));
 ok(await sb.from('readings').update({status:s,started:f.from.value||null,finished:f.to.value||(s==='finished'?today():null),rating:num(f.rt.value)}).eq('id',current(w).id));await load()});
 const again=()=>run(async()=>{if(current(W()).status==='reading')throw new Error('Finish or stop the current read first.');ok(await sb.from('readings').insert({work_id:bookId,status:'reading',started:today()}));await load()});
 const del=id=>{if(confirm('Delete this session?'))run(async()=>{ok(await sb.from('sessions').delete().eq('id',id));await load()})};
