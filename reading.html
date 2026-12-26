@@ -37,6 +37,7 @@ nav svg{display:block;width:25px;height:25px;margin:0 auto 2px;fill:none;stroke:
 .hs{display:flex;gap:12px;overflow-x:auto;margin:0 -16px;padding:0 16px 6px;scroll-snap-type:x proximity;scroll-padding:16px;scrollbar-width:none}.hs>div{flex:0 0 96px;min-width:0;scroll-snap-align:start}
 .hs small{display:block;font-size:12px;margin-top:4px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 .head h2{margin:18px 0 0}.head button{background:none;margin-top:14px}
+.btn{display:block;text-align:center;background:var(--accent);color:#fff;font-size:17px;font-weight:600;padding:13px;border-radius:10px;margin-bottom:8px}
 </style></head><body>
 <div id="err" role="alert"></div><main id="m">Loading…</main><nav id="nav" hidden></nav>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
@@ -46,7 +47,7 @@ const $=s=>document.querySelector(s),m=$('#m');
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>'&#'+c.charCodeAt(0)+';');
 const today=()=>new Date().toLocaleDateString('en-CA'),num=v=>v===''?null:+v;
 const S={want:'Want to read',reading:'Reading',finished:'Finished',paused:'On hold',abandoned:'Abandoned'};
-let works=[],tab='Today',open=null,editing=null,found=[];
+let works=[],tab='Today',bookId=null,editing=null,found=[];
 const ok=r=>{if(r.error)throw r.error;return r.data};
 const run=async f=>{$('#err').textContent='';try{await f()}catch(e){$('#err').textContent=e.message;scrollTo(0,0)}};
 async function load(){let all=[],part;do{part=ok(await sb.from('works').select('*,work_authors(authors(name)),editions(*),readings(*,sessions(*))').order('created_at',{ascending:false}).order('id').range(all.length,all.length+499));all.push(...part)}while(part.length===500);works=all.filter(w=>w.editions.length&&w.readings.length);render()}
@@ -85,8 +86,8 @@ const covers=()=>run(async()=>{if(busy)return;scrollTo(0,0);busy=true;let n=0;co
 const r=await fetch('https://openlibrary.org/search.json?limit=1&fields=cover_i&title='+encodeURIComponent(w.title)+'&author='+encodeURIComponent(author(w)));if(r.ok){const c=(await r.json()).docs[0]?.cover_i;if(c){ok(await sb.from('editions').update({cover_url:`https://covers.openlibrary.org/b/id/${c}-M.jpg`}).eq('id',ed(w).id));n++}}
 await new Promise(z=>setTimeout(z,1100))}}finally{busy=false}await load();$('#err').textContent='Added '+n+' covers.'});
 function detail(w){const r=current(w),e=ed(w),list=r?sorted(r):[],x=list.find(s=>s.id===editing),last=list.find(s=>s.end_page!=null)?.end_page||0;
-return `<button onclick="open=editing=null;render()">‹ Back</button><div style="width:130px;margin:12px auto">${cover(w)}</div><h1>${esc(w.title)}</h1><p class="dim">${esc(author(w))}</p>
-<div class="card"><label>Add or change cover from a photo<input type="file" accept="image/*" onchange="photoCover(this.files[0])"></label><button onclick="linkCover()">Use an image link</button></div>
+return `<button onclick="bookId=editing=null;render()">‹ Back</button><div style="width:130px;margin:12px auto">${cover(w)}</div><h1>${esc(w.title)}</h1><p class="dim">${esc(author(w))}</p>
+<div class="card"><label class="btn">Add or change cover<input type="file" accept="image/*" hidden onchange="photoCover(this.files[0])"></label><button onclick="linkCover()">Use an image link</button></div>
 <form class="card" onsubmit="event.preventDefault();logIt(this)"><h3>${x?'Edit session':'Log reading'}</h3>
 <label>Date<input type="date" name="d" max="${today()}" value="${x?.read_on||today()}" required></label>
 <label>Start page<input type="number" min="0" name="a" value="${x?x.start_page??'':last}"></label>
@@ -137,9 +138,9 @@ Add(){return `<h1>Add a book</h1><form class="card" onsubmit="event.preventDefau
 ${found.map((b,i)=>`<div class="card"><h3>${esc(b.title)}</h3><p class="dim">${esc(b.author)} · ${b.pages||'?'} pages</p><button onclick="add(found[${i}])">Add</button></div>`).join('')}
 <form class="card" onsubmit="event.preventDefault();add({title:this.t.value,author:this.a.value,pages:num(this.p.value),kind:this.k.value})"><h3>Or enter it yourself</h3><input name="t" placeholder="Title" required><input name="a" placeholder="Author" required><input name="p" type="number" min="1" placeholder="Published pages"><select name="k"><option value="book">Book</option><option value="essay">Essay</option><option value="short_story">Short story</option><option value="article">Article</option></select><button class="main">Add</button></form>`}};
 
-function render(){const w=works.find(w=>w.id===open);m.innerHTML=w?detail(w):views[tab]();$('#nav').hidden=false;$('#nav').innerHTML=['Today','Library','Stats','Add'].map(n=>`<button class="${n===tab?'sel':''}" onclick="tab='${n}';open=editing=null;render();scrollTo(0,0)"><svg viewBox="0 0 24 24">${ICON[n]}</svg>${n}</button>`).join('')}
-function show(id){open=id;editing=null;render();scrollTo(0,0)}
-const W=()=>works.find(w=>w.id===open);
+function render(){const w=works.find(w=>w.id===bookId);m.innerHTML=w?detail(w):views[tab]();$('#nav').hidden=false;$('#nav').innerHTML=['Today','Library','Stats','Add'].map(n=>`<button class="${n===tab?'sel':''}" onclick="tab='${n}';bookId=editing=null;render();scrollTo(0,0)"><svg viewBox="0 0 24 24">${ICON[n]}</svg>${n}</button>`).join('')}
+function show(id){bookId=id;editing=null;render();scrollTo(0,0)}
+const W=()=>works.find(w=>w.id===bookId);
 const find=q=>run(async()=>{const n=q.replace(/[- ]/g,'');const r=await fetch('https://openlibrary.org/search.json?limit=10&fields=title,author_name,number_of_pages_median,cover_i&q='+encodeURIComponent(/^(\d{13}|\d{9}[\dX])$/.test(n)?'isbn:'+n:q));if(!r.ok)throw new Error('Search failed');found=(await r.json()).docs.map(d=>({title:d.title,author:d.author_name?.[0]||'Unknown',pages:d.number_of_pages_median,cover:d.cover_i}));render();if(!found.length)throw new Error('No matches')});
 let busy=false;
 const add=b=>run(async()=>{if(busy)return;busy=true;try{
@@ -158,13 +159,13 @@ editing=null;await load()}finally{busy=false}});
 const saveBook=f=>run(async()=>{const w=W(),s=f.s.value;
 ok(await sb.from('editions').update({my_pages:num(f.my.value)}).eq('id',ed(w).id));
 ok(await sb.from('readings').update({status:s,started:f.from.value||null,finished:f.to.value||(s==='finished'?today():null),rating:num(f.rt.value)}).eq('id',current(w).id));await load()});
-const again=()=>run(async()=>{if(current(W()).status==='reading')throw new Error('Finish or stop the current read first.');ok(await sb.from('readings').insert({work_id:open,status:'reading',started:today()}));await load()});
+const again=()=>run(async()=>{if(current(W()).status==='reading')throw new Error('Finish or stop the current read first.');ok(await sb.from('readings').insert({work_id:bookId,status:'reading',started:today()}));await load()});
 const del=id=>{if(confirm('Delete this session?'))run(async()=>{ok(await sb.from('sessions').delete().eq('id',id));await load()})};
 const importOld=f=>run(async()=>{if(!f||busy)return;const d=JSON.parse(await f.text());if(!Array.isArray(d.items)||!Array.isArray(d.sessions))throw new Error('That is not a Reading backup.');
 const old=id=>works.filter(w=>w.legacy?.id===id),again=d.items.filter(i=>old(i.id).length).length;
 if(again&&!confirm(again+' books were imported before. Replace them with this backup?'))return;
 const KIND={Book:'book',Audiobook:'book',Essay:'essay','Short story':'short_story',Poem:'poem',Article:'article'},ST={'Want to Read':'want','Currently Reading':'reading',Finished:'finished',DNF:'abandoned','On Hold':'paused'};
-busy=true;let n=0,c=0;try{for(const it of d.items){$('#err').textContent='Importing '+(n+1)+' of '+d.items.length+'… keep this page open';
+busy=true;let n=0,c=0;try{for(const it of d.items){$('#err').textContent='Importing '+(n+1)+' of '+d.items.length+'… keep this page bookId';
 const prev=old(it.id),audio=it.cls==='Audiobook',ss=d.sessions.filter(x=>x.item===it.id).sort((a,b)=>a.date.localeCompare(b.date)||a.created-b.created),max=Math.max(0,...ss.map(x=>x.end||0));
 const w=ok(await sb.from('works').insert({title:it.title,kind:KIND[it.cls]||'other',genres:it.genre?[it.genre]:[],legacy:it}).select().single());
 try{const a=ok(await sb.from('authors').upsert({name:it.author||'Unknown'},{onConflict:'owner,name'}).select().single());
@@ -180,7 +181,7 @@ if(rows.length){ok(await sb.from('sessions').insert(rows));c+=rows.length}}
 for(const p of prev)ok(await sb.from('works').delete().eq('id',p.id));n++}
 }finally{busy=false;const msg=$('#err').textContent;await load();$('#err').textContent=msg}
 $('#err').textContent='Imported '+n+' books and '+c+' sessions.'});
-const drop=()=>{if(confirm('Delete this book and all its sessions?'))run(async()=>{ok(await sb.from('works').delete().eq('id',open));open=null;await load()})};
+const drop=()=>{if(confirm('Delete this book and all its sessions?'))run(async()=>{ok(await sb.from('works').delete().eq('id',bookId));bookId=null;await load()})};
 function backup(){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(works,null,1)],{type:'application/json'}));a.download='reading-os-'+today()+'.json';a.click()}
 const signIn=f=>run(async()=>{ok(await sb.auth.signInWithPassword({email:f.e.value,password:f.p.value}));await load()});
 run(async()=>{if(ok(await sb.auth.getSession()).session)return load();m.innerHTML='<h1>Reading OS</h1><form class="card" onsubmit="event.preventDefault();signIn(this)"><input name="e" type="email" placeholder="Email" autocomplete="username" required><input name="p" type="password" placeholder="Password" autocomplete="current-password" required><button class="main">Sign in</button></form>'});
