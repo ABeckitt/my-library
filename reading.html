@@ -73,13 +73,14 @@ let works=[],tab='Today',bookId=null,editing=null,found=[];
 const ok=r=>{if(r.error)throw r.error;return r.data};
 const run=async f=>{$('#err').textContent='';try{await f()}catch(e){$('#err').textContent=e.message;scrollTo(0,0)}};
 async function load(){let all=[],part;do{part=ok(await sb.from('works').select('*,work_authors(authors(name)),editions(*),readings(*,sessions(*))').order('created_at',{ascending:false}).order('id').range(all.length,all.length+499));all.push(...part)}while(part.length===500);works=all.filter(w=>w.editions.length&&w.readings.length);
-const n=await sb.from('notes').select('*').order('written_on',{ascending:false}).order('created_at',{ascending:false});notes=n.data||[];noteError=n.error?'Journal not ready: run reading-os-journal.sql in Supabase.':'';render()}
+const n=await sb.from('notes').select('*').order('written_on',{ascending:false}).order('created_at',{ascending:false});notes=n.data||[];const gl=await sb.from('goals').select('*');goals=Object.fromEntries((gl.data||[]).map(x=>[x.key,x.target]));noteError=n.error?'Journal not ready: run reading-os-journal.sql in Supabase.':'';render()}
 let notes=[],noteError='',nq='',nk='all',nid=null,nbook='';
 const K={diary:'Diary',note:'Note',quote:'Quote',prediction:'Prediction',review:'Review'};
 const bookName=n=>works.find(w=>w.id===n.work_id)?.title||n.book||'';
 const noteCard=n=>`<div class="card"><div class="dim">${K[n.kind]} · ${n.written_on}${bookName(n)?' · '+esc(bookName(n)):''}${n.chapter?' · ch. '+esc(n.chapter):''}${n.page!=null?' · p. '+n.page:''}</div><p style="white-space:pre-wrap;margin:8px 0;${n.kind==='quote'?'font-style:italic;border-left:3px solid var(--accent);padding-left:10px':''}">${esc(n.body)}</p><div class="dim">${n.tags.map(t=>'#'+esc(t)).join(' ')}</div><button onclick="editNote('${n.id}')">Edit</button> <button onclick="dropNote('${n.id}')">Delete</button></div>`;
 const noteList=()=>{const q=nq.toLowerCase().replace('#','');return notes.filter(n=>(nk==='all'||n.kind===nk)&&(n.body+' '+bookName(n)+' '+n.tags.join(' ')).toLowerCase().includes(q)).map(noteCard).join('')||'<p class="dim">Nothing here yet.</p>'};
-function journal(){const x=notes.find(n=>n.id===nid),sel=x?x.work_id:nbook;return `<h1>Journal</h1>${noteError?`<p class="dim">${noteError}</p>`:''}
+function journal(){const x=notes.find(n=>n.id===nid),sel=x?x.work_id:nbook;const seg=`<div class="seg">${[['entries','Entries'],['timeline','Timeline']].map(([k,l])=>`<button class="${jv===k?'sel':''}" onclick="jv='${k}';render()">${l}</button>`).join('')}</div>`;if(jv==='timeline')return '<h1>Journal</h1>'+seg+timeline();
+return `<h1>Journal</h1>${seg}${noteError?`<p class="dim">${noteError}</p>`:''}
 <details ${x||nbook?'open':''}><summary class="btn">${x?'Edit entry':'New entry'}</summary><form class="card" onsubmit="event.preventDefault();saveNote(this)">
 <select name="k">${Object.entries(K).map(([k,v])=>`<option value="${k}" ${(x?.kind||(nbook?'note':'diary'))===k?'selected':''}>${v}</option>`).join('')}</select>
 <select name="w"><option value="">No particular book</option>${[...works].sort((a,b)=>a.title.localeCompare(b.title)).map(w=>`<option value="${w.id}" ${sel===w.id?'selected':''}>${esc(w.title)}</option>`).join('')}</select>
@@ -90,8 +91,8 @@ function journal(){const x=notes.find(n=>n.id===nid),sel=x?x.work_id:nbook;retur
 const saveNote=f=>run(async()=>{if(busy)return;const id=f.w.value||null,old=notes.find(n=>n.id===nid);
 const row={kind:f.k.value,work_id:id,book:works.find(w=>w.id===id)?.title||(old&&!old.work_id?old.book:null),body:f.body.value,chapter:f.c.value||null,page:num(f.pg.value),tags:f.tags.value.split(',').map(t=>t.trim()).filter(Boolean),written_on:f.d.value};
 busy=true;try{ok(nid?await sb.from('notes').update(row).eq('id',nid):await sb.from('notes').insert(row));nid=null;nbook='';await load()}finally{busy=false}});
-function editNote(id){nid=id;nbook='';tab='Journal';bookId=null;render();scrollTo(0,0)}
-function writeAbout(id){nid=null;nbook=id;tab='Journal';bookId=null;render();scrollTo(0,0)}
+function editNote(id){jv='entries';nid=id;nbook='';tab='Journal';bookId=null;render();scrollTo(0,0)}
+function writeAbout(id){jv='entries';nid=null;nbook=id;tab='Journal';bookId=null;render();scrollTo(0,0)}
 const dropNote=id=>{if(confirm('Delete this entry?'))run(async()=>{ok(await sb.from('notes').delete().eq('id',id));await load()})};
 
 const author=w=>w.work_authors.map(a=>a.authors.name).join(', ');
@@ -105,8 +106,9 @@ const pages=from=>works.reduce((n,w)=>n+w.readings.reduce((n,r)=>n+r.sessions.fi
 
 const cover=w=>`<div class="cv" style="--h:${[...w.title].reduce((n,c)=>n+c.charCodeAt(0),0)%360}">${esc(w.title)}${/^(https:\/\/|data:image\/jpeg;)/.test(ed(w).cover_url||'')?`<img src="${esc(ed(w).cover_url)}" alt="" loading="lazy" onerror="this.remove()">`:''}</div>`;
 const day=n=>{const d=new Date();d.setDate(d.getDate()-n);return d.toLocaleDateString('en-CA')};
-const goal=(k,d)=>+localStorage.getItem(k)||d;
-function setGoal(k,label,d){const v=+prompt(label,goal(k,d));if(v>0){localStorage.setItem(k,v);render()}}
+let goals={},jv='entries';
+const goal=(k,d)=>goals[k]||+localStorage.getItem(k)||d;
+function setGoal(k,label,d){const v=+prompt(label,goal(k,d));if(v>0)run(async()=>{ok(await sb.from('goals').upsert({key:k,target:Math.round(v)},{onConflict:'owner,key'}));await load()})}
 function card(w){const r=current(w),audio=ed(w).format==='audiobook',at=sorted(r).find(s=>s.end_page!=null)?.end_page||0,t=total(ed(w)),pc=t?Math.min(100,Math.round(at/t*100)):0;
 const u=ed(w).cover_url||'';return `<div class="hero">${/^(https:\/\/|data:image\/jpeg;)/.test(u)?`<img class="bg" src="${esc(u)}" alt="">`:''}<div class="row" onclick="show('${w.id}')">${cover(w)}<div class="grow"><h3>${esc(w.title)}</h3><div class="dim">${esc(author(w))}</div>${audio?'':`<div class="track"><i style="width:${pc}%"></i></div><div class="dim">Page ${at}${t?' of '+t+' · '+pc+'%':''}</div>`}</div></div>
 <form class="quick" onsubmit="event.preventDefault();quick('${w.id}',this.v.value)"><input name="v" type="number" min="1" inputmode="numeric" placeholder="${audio?'Minutes listened':'Now on page…'}" required><button>Log</button></form></div>`}
@@ -131,7 +133,7 @@ function detail(w){const r=current(w),e=ed(w),list=sorted(r),x=list.find(q=>q.id
 const days=new Set(list.filter(q=>q.end_page!=null&&!q.imported).map(q=>q.read_on)),done=list.filter(q=>!q.imported).reduce((n,q)=>n+counted(q,w),0),pace=days.size?Math.round(done/days.size):0,pc=t?Math.min(100,Math.round(at/t*100)):0;
 const fmt=(d,o)=>new Date(d+'T12:00').toLocaleDateString('en-GB',o),months={};list.forEach(q=>(months[q.read_on.slice(0,7)]??=[]).push(q));
 const past=w.readings.filter(q=>q.id!==r.id&&q.status==='finished');
-return `<button onclick="bookId=editing=null;render()">‹ Back</button> <span class="dim">Version 14</span>
+return `<button onclick="bookId=editing=null;render()">‹ Back</button> <span class="dim">Version 15</span>
 <div class="hero" style="text-align:center;margin-top:12px">${/^(https:\/\/|data:image\/jpeg;)/.test(e.cover_url||'')?`<img class="bg" src="${esc(e.cover_url)}" alt="">`:''}<div style="width:170px;margin:8px auto 18px">${cover(w)}</div><h1 style="font-size:22px;margin:0 0 4px">${esc(w.title)}</h1><div class="dim">${esc(author(w))} · ${S[r.status]}</div></div>
 ${audio?'':`<div class="card"><b>Page ${at}${t?' of '+t+' · '+pc+'%':''}</b><div class="track"><i style="width:${pc}%"></i></div>${pace?`<div class="dim">${pace} pages per reading day${r.status==='reading'&&t>at?` · estimate: ${Math.ceil((t-at)/pace)} more reading days`:''}</div>`:''}</div>`}
 <details ${x?'open':''}><summary class="btn">${x?'Edit session':'Log reading'}</summary><form class="card" onsubmit="event.preventDefault();logIt(this)">
@@ -155,7 +157,7 @@ ok(await sb.from('work_authors').upsert(a.map(x=>({work_id:w.id,author_id:x.id,p
 ok(await sb.from('work_authors').delete().eq('work_id',w.id).not('author_id','in','('+a.map(x=>x.id).join(',')+')'))}
 await load()}finally{busy=false}});
 let period=today().slice(0,4),cal=today().slice(0,7);
-function stats(){const all=works.flatMap(w=>w.readings.flatMap(r=>r.sessions.filter(x=>x.read_on<=today()).map(x=>({...x,n:counted(x,w)})))),inP=d=>d&&(period==='all'||d.startsWith(period)),ss=all.filter(x=>inP(x.read_on));
+function stats(){const all=works.flatMap(w=>w.readings.flatMap(r=>r.sessions.filter(x=>x.read_on<=today()).map(x=>({...x,n:counted(x,w),w})))),inP=d=>d&&(period==='all'||d.startsWith(period)),ss=all.filter(x=>inP(x.read_on));
 const fin=works.flatMap(w=>w.kind==='book'?w.readings.filter(r=>r.status==='finished'&&inP(r.finished)).map(r=>({w,d:r.finished})):[]),books=a=>new Set(a.map(f=>(f.w.title+'|'+author(f.w)).toLowerCase())).size;
 const sum=a=>a.reduce((n,x)=>n+x.n,0),pg=sum(ss),mins=ss.filter(x=>x.end_page==null).reduce((n,x)=>n+x.minutes,0),days=new Set(ss.filter(x=>x.n>0).map(x=>x.read_on));
 const live=[...new Set(all.filter(x=>!x.imported).map(x=>x.read_on))].sort(),at=d=>Date.parse(d)/864e5;let run=0,best=0,prev=-9;for(const d of live){run=at(d)-prev===1?run+1:1;prev=at(d);best=Math.max(best,run)}const streak=at(today())-prev<=1?run:0;
@@ -165,9 +167,22 @@ const bars=(title,a)=>{const max=Math.max(1,...a);return `<h2>${title}</h2><div 
 const mm=i=>period+'-'+String(i+1).padStart(2,'0'),months=period==='all'?'':bars('Pages by month',[...Array(12)].map((_,i)=>sum(ss.filter(x=>x.read_on.startsWith(mm(i))))))+bars('Books by month',[...Array(12)].map((_,i)=>books(fin.filter(f=>f.d.startsWith(mm(i))))));
 const [y,mo]=cal.split('-').map(Number),gap=(new Date(y,mo-1,1).getDay()+6)%7,len=new Date(y,mo,0).getDate(),read=new Set(all.map(x=>x.read_on));
 return `<h1>Statistics</h1><select onchange="period=this.value;if(period!=='all')cal=period+cal.slice(4);render()">${years.map(v=>`<option ${v===period?'selected':''}>${v}</option>`).join('')}<option value="all" ${period==='all'?'selected':''}>All time</option></select>
-<div class="grid">${tile('Books finished',books(fin))}${tile('Pages',pg)}${tile('Days read',days.size)}${tile('Pages per reading day',days.size?Math.round(pg/days.size):0)}${tile('Current streak',streak)}${tile('Longest streak ever',best)}</div>
+${goalCard(all)}<div class="grid">${tile('Books finished',books(fin))}${tile('Pages',pg)}${tile('Days read',days.size)}${tile('Pages per reading day',days.size?Math.round(pg/days.size):0)}${tile('Current streak',streak)}${tile('Longest streak ever',best)}</div>
 <div class="card"><div class="dim">Listening</div><div class="big">${Math.floor(mins/60)}h ${mins%60}m</div></div>${months}
-<h2>Calendar</h2><div class="card"><div class="head"><button onclick="move(-1)">‹</button><b>${new Date(y,mo-1).toLocaleString('en-GB',{month:'long',year:'numeric'})}</b><button onclick="move(1)">›</button></div><div class="cal">${[...'MTWTFSS'].map(d=>`<span class="dim">${d}</span>`).join('')}${'<span></span>'.repeat(gap)}${[...Array(len)].map((_,i)=>`<span class="${read.has(cal+'-'+String(i+1).padStart(2,'0'))?'on':''}">${i+1}</span>`).join('')}</div></div>`}
+<h2>${period==='all'?'Year by year':'Month by month'}</h2>${breakdown(ss,fin)}<h2>Calendar</h2><div class="card"><div class="head"><button onclick="move(-1)">‹</button><b>${new Date(y,mo-1).toLocaleString('en-GB',{month:'long',year:'numeric'})}</b><button onclick="move(1)">›</button></div><div class="cal">${[...'MTWTFSS'].map(d=>`<span class="dim">${d}</span>`).join('')}${'<span></span>'.repeat(gap)}${[...Array(len)].map((_,i)=>`<span class="${read.has(cal+'-'+String(i+1).padStart(2,'0'))?'on':''}">${i+1}</span>`).join('')}</div></div>`}
+function goalCard(all){const t=today(),d=new Date();d.setDate(d.getDate()-(d.getDay()+6)%7);const mon=d.toLocaleDateString('en-CA'),sum=f=>all.filter(x=>x.read_on>=f).reduce((n,x)=>n+x.n,0),y=t.slice(0,4);
+const books=new Set(works.flatMap(w=>w.kind==='book'&&w.readings.some(r=>r.status==='finished'&&r.finished?.startsWith(y))?[(w.title+'|'+author(w)).toLowerCase()]:[])).size;
+return `<h2>Goals</h2><div class="card">${[['dayGoal','Pages today',sum(t),25],['weekGoal','Pages this week',sum(mon),175],['monthGoal','Pages this month',sum(t.slice(0,7)+'-01'),750],['pageGoal','Pages in '+y,sum(y+'-01-01'),9000],['yearGoal','Books in '+y,books,15]].map(([k,l,v,def])=>{const g=goal(k,def);return `<div style="margin-bottom:10px" onclick="setGoal('${k}','${l}: new target',${def})"><b>${l}</b><div class="track"><i style="width:${Math.min(100,v/g*100)}%"></i></div><div class="dim">${v.toLocaleString()} of ${g.toLocaleString()}${v>=g?' · reached':''}</div></div>`}).join('')}<div class="dim">Tap a goal to change it.</div></div>`}
+function breakdown(ss,fin){const n=period==='all'?4:7,keys=[...new Set([...ss.map(x=>x.read_on.slice(0,n)),...fin.map(f=>f.d.slice(0,n))])].sort().reverse();
+return keys.map(k=>{const l=ss.filter(x=>x.read_on.startsWith(k)),f=fin.filter(f=>f.d.startsWith(k)),per=new Map;l.forEach(x=>per.set(x.w,(per.get(x.w)||0)+x.n));
+return `<details class="card"><summary><b>${n===4?k:new Date(k+'-15').toLocaleDateString('en-GB',{month:'long'})}</b><div class="dim">${f.length} finished · ${l.reduce((a,x)=>a+x.n,0).toLocaleString()} pages · ${new Set(l.map(x=>x.read_on)).size} days read</div></summary>
+<h3 style="margin-top:12px">Finished</h3>${f.map(b=>`<p onclick="show('${b.w.id}')">${esc(b.w.title)} <span class="dim">${b.d.slice(8)}/${b.d.slice(5,7)}</span></p>`).join('')||'<p class="dim">None</p>'}
+<h3 style="margin-top:12px">Pages by book</h3>${[...per].sort((a,b)=>b[1]-a[1]).map(([w,v])=>`<p onclick="show('${w.id}')">${esc(w.title)} <span class="dim">${v?v+' pages':'listened'}</span></p>`).join('')||'<p class="dim">None</p>'}</details>`}).join('')||'<p class="dim">Nothing recorded.</p>'}
+let ty=today().slice(0,4);
+function timeline(){const ev=[];works.forEach(w=>w.readings.forEach(r=>{if(r.started)ev.push([r.started,'Started',w]);if(r.finished&&r.status==='finished')ev.push([r.finished,'Finished',w]);const day={};r.sessions.forEach(x=>{const d=day[x.read_on]??=[0,0];d[0]+=counted(x,w);if(x.end_page==null)d[1]+=x.minutes});Object.entries(day).forEach(([d,[pg,min]])=>ev.push([d,pg?'Read '+pg+' pages':min?'Listened '+min+' min':'Logged',w]))}));
+notes.forEach(n=>ev.push([n.written_on,K[n.kind]+': '+n.body.slice(0,80),works.find(w=>w.id===n.work_id)]));
+const years=[...new Set([today().slice(0,4),...ev.map(e=>e[0].slice(0,4))])].sort().reverse(),months={};ev.filter(e=>e[0].startsWith(ty)).sort((a,b)=>b[0].localeCompare(a[0])).forEach(e=>(months[e[0].slice(0,7)]??=[]).push(e));
+return `<select onchange="ty=this.value;render()">${years.map(y=>`<option ${y===ty?'selected':''}>${y}</option>`).join('')}</select>${Object.entries(months).map(([m,l],i)=>`<details class="card" ${i?'':'open'}><summary><b>${new Date(m+'-15').toLocaleDateString('en-GB',{month:'long'})}</b></summary>${l.map(([d,t,w])=>`<div style="padding:8px 0;border-bottom:.5px solid var(--line)" ${w?`onclick="show('${w.id}')"`:''}><div class="dim">${+d.slice(8)} · ${esc(t)}</div>${esc(w?.title)}</div>`).join('')}</details>`).join('')||'<p class="dim">Nothing recorded.</p>'}`}
 function move(n){const [y,mo]=cal.split('-').map(Number);cal=new Date(y,mo-1+n,15).toLocaleDateString('en-CA').slice(0,7);render()}
 const ICON={Journal:'<path d="M5 4h14v16H5zM9 9h6M9 13h6"/>',Today:'<path d="M3 11l9-8 9 8v10h-6v-6H9v6H3z"/>',Library:'<path d="M4 4v16M9 4v16M14 5l5 15"/>',Stats:'<path d="M5 20v-8M12 20V4M19 20v-6"/>',Add:'<circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/>'};
 const views={Journal:journal,Stats:stats,
@@ -231,7 +246,7 @@ for(const p of prev)ok(await sb.from('works').delete().eq('id',p.id));n++}
 }finally{busy=false;const msg=$('#err').textContent;await load();$('#err').textContent=msg}
 $('#err').textContent='Imported '+n+' books and '+c+' sessions.'});
 const drop=()=>{if(confirm('Delete this book and all its sessions?'))run(async()=>{ok(await sb.from('works').delete().eq('id',bookId));bookId=null;await load()})};
-function backup(){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify({works,notes},null,1)],{type:'application/json'}));a.download='reading-os-'+today()+'.json';a.click()}
+function backup(){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify({works,notes,goals},null,1)],{type:'application/json'}));a.download='reading-os-'+today()+'.json';a.click()}
 const signIn=f=>run(async()=>{ok(await sb.auth.signInWithPassword({email:f.e.value,password:f.p.value}));await load()});
 run(async()=>{if(ok(await sb.auth.getSession()).session)return load();m.innerHTML='<h1>Reading OS</h1><form class="card" onsubmit="event.preventDefault();signIn(this)"><input name="e" type="email" placeholder="Email" autocomplete="username" required><input name="p" type="password" placeholder="Password" autocomplete="current-password" required><button class="main">Sign in</button></form>'});
 </script></body></html>
